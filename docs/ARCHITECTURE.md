@@ -1,0 +1,10 @@
+# Arsitektur dan keputusan teknis
+
+- VPS Ubuntu 24.04, 1 vCPU, 1.9 GiB RAM, 30 GB disk. Produksi BIMA2 diprioritaskan.
+- Relay produksi memakai RTMP 1935/RTSP 8554/API 9997. Broadcast memakai instance sendiri dan port loopback 1936; tidak mengubah relay produksi.
+- Salinan binary MediaMTX 1.15.0 di runtime; FFmpeg 6.1.1 tersedia. Binary tidak masuk Git.
+- Python 3 + FFmpeg menggantikan Liquidsoap. PCM s16le 44.1 kHz stereo, encoder AAC 128 kbps; video stream copy jika kompatibel.
+- Jadwal WIB: 05–06 pagi, 12–16 ceramah, 16–17 sore, sisanya murottal. Fallback murottal lalu hening. Jadwal ini masih hard-coded.
+- OBS ditunda. Dashboard, penanganan MP3 rusak, pemulihan jaringan, timing 24 jam, autentikasi RTMP, YouTube unlisted, dan pengujian beban riil belum selesai.
+- Jangan membuka port 1936 atau mengalihkan kamera sebelum autentikasi dan pengujian disetujui.
+- Pengujian sementara diberi batas CPU/RAM, tidak menyentuh service BIMA2. Status/PID sama hanya membuktikan tidak ada restart teramati, bukan validasi fungsional menyeluruh.

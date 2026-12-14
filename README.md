@@ -1,5 +1,19 @@
 # ON-AIR CCTV
 
-Sistem siaran CCTV dengan audio terjadwal, terisolasi dari BIMA2 Dishub. Baseline eksperimen 14 Desember 2026.
+Sistem siaran CCTV 24 jam dengan audio otomatis (Al-Ma'tsurat, ceramah, murottal), dan opsi OBS lokal pada tahap berikutnya.
 
-Status: MediaMTX dan FFmpeg diuji lokal; scheduler belum diuji pada VPS; CCTV/YouTube produksi belum dialihkan. OBS ditunda. Liquidsoap tidak dipakai.
+## Status 14 Desember 2026
+Baseline eksperimen; belum siap produksi. MediaMTX terisolasi, penggabungan H.264/AAC dan FFmpeg Audio Lite telah diuji di VPS. Python Scheduler tersedia untuk pengujian, belum dilaporkan dijalankan. Liquidsoap gagal memenuhi batas sumber daya dan ditinggalkan. CCTV masih RTMP langsung ke YouTube; OBS ditunda.
+
+## Arsitektur
+CCTV → MediaMTX Broadcast → FFmpeg (video copy + audio AAC) → YouTube. Python Scheduler memasok PCM dari MP3. Dashboard web dan integrasi OBS belum diimplementasikan.
+
+## Pengelolaan
+GitHub adalah sumber kode; runtime di /opt/cctv-broadcast. Jangan mengubah BIMA2 Dishub, konfigurasi relay produksi, Nginx, database, firewall atau zona waktu sistem pada tahap pengujian. Port uji 1936 hanya loopback. Jangan commit audio, stream key, log asli, IP privat, binary, atau kredensial.
+
+- [Prosedur sinkronisasi VPS](docs/DEPLOYMENT.md)
+- [Arsitektur dan batasan](docs/ARCHITECTURE.md)
+- [Hasil pengujian](docs/TEST_REPORT.md)
+- [Catatan perubahan](CHANGELOG.md)
+
+Validasi sintaks: bash -n scripts/*.sh (jalankan untuk setiap file) dan python3 -m py_compile app/audio_scheduler.py. Tes runtime menggunakan systemd-run sesuai dokumentasi. Tidak ada auto-deploy.

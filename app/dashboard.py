@@ -171,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "Input, file, atau operasi tidak valid"})
 
     def do_GET(self):
-        if self.path == "/":
+        if urlsplit(self.path).path == "/":
             return self.send(200, (Path(__file__).parent/"dashboard.html").read_bytes(), "text/html; charset=utf-8")
         return self.handle_api("GET")
     def do_POST(self):

@@ -33,6 +33,8 @@ class DashboardTests(unittest.TestCase):
             c.close()
     def test_auth_and_page(self):
         self.assertEqual(self.request("GET","/")[0],200)
+        self.assertEqual(self.request("GET","/?utm_source=chatgpt.com",auth=False)[0],200)
+        self.assertEqual(self.request("GET","/api/state?utm_source=chatgpt.com",auth=False)[0],401)
         self.assertEqual(self.request("GET","/api/state",auth=False)[0],401)
         self.assertEqual(self.request("POST","/api/schedule",b"{}",False)[0],401)
     def test_schedule_persistence(self):

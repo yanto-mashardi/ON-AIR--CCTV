@@ -22,3 +22,6 @@
 - Add actual owned process Start/Stop/Reset, audio-test mode and gated YouTube config.
 - Add independent persistent dashboard unit, Nginx HTTP/HTTPS templates and domain runbook.
 - No changes to live CCTV, BIMA2, DNS or VPS from GitHub.
+
+## 2026-12-14 — Root URL query fix
+- Serve dashboard HTML for root path even when tracking query parameters are present. API authentication unchanged; add regression tests.

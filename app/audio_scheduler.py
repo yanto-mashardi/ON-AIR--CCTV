@@ -61,8 +61,9 @@ def category_at(slots, minutes):
     return next(cat for a, b, cat in slots if a <= minutes < b)
 
 class Scheduler:
-    def __init__(self, base, volume):
+    def __init__(self, base, volume, drive=None):
         self.base = Path(base)
+        self.drive = drive
         self.volume = volume
         self.positions = {}
         self.failed = {}
@@ -89,23 +90,36 @@ class Scheduler:
                 proc.kill()
                 proc.wait()
         proc.stdout.close()
+        if self.drive:
+            self.drive.release()
 
     def start(self, category):
+        if self.drive:
+            self.drive.request(category,True)
+            candidate=self.drive.choose(category,self.failed)
+            if candidate is None and category!="murottal":
+                candidate=self.drive.choose("murottal",self.failed)
+            if candidate is not None:
+                self.open_track(candidate)
+                return
         for folder in dict.fromkeys((category, "murottal")):
             available = self.files(folder)
             if available:
                 i = self.positions.get(folder, 0)
                 self.path = available[i % len(available)]
                 self.positions[folder] = i + 1
-                self.had_data = False
-                log("PLAY: " + str(self.path))
-                self.process = subprocess.Popen([
-                    "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-                    "-threads", "1", "-i", str(self.path), "-vn",
-                    "-af", f"volume={self.volume}", "-ar", str(RATE),
-                    "-ac", "2", "-f", "s16le", "pipe:1"
-                ], stdout=subprocess.PIPE, bufsize=0)
+                self.open_track(self.path)
                 return
+
+    def open_track(self,path):
+        self.path=path
+        self.had_data=False
+        log("PLAY: "+str(path))
+        self.process=subprocess.Popen([
+            "ffmpeg","-nostdin","-hide_banner","-loglevel","error","-threads","1",
+            "-i",str(path),"-vn","-af",f"volume={self.volume}","-ar",str(RATE),
+            "-ac","2","-f","s16le","pipe:1"
+        ],stdout=subprocess.PIPE,bufsize=0)
 
     def read(self, category):
         if self.process is None:
@@ -142,10 +156,20 @@ def main():
     parser.add_argument("--audio-dir", default="/opt/cctv-broadcast/audio")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--drive-settings", type=Path)
+    parser.add_argument("--drive-account", type=Path)
+    parser.add_argument("--drive-status", type=Path)
     args = parser.parse_args()
     config = json.loads(args.config.read_text()) if args.config else DEFAULT
     slots, volume = validate(config)
-    player = Scheduler(args.audio_dir, volume)
+    drive=None
+    if args.drive_settings:
+        from drive_cache import DriveCache,Rclone
+        if not args.drive_account or not args.drive_status:
+            parser.error("Drive account and status path required")
+        drive=DriveCache(Rclone(args.drive_settings,args.drive_account),
+                         args.drive_status.parent/"drive-cache",args.drive_status)
+    player = Scheduler(args.audio_dir, volume, drive)
     current = None
     counter = 0
     try:
@@ -159,6 +183,8 @@ def main():
             # Do not interrupt a healthy decoder at a schedule boundary.
             # read() drains its PCM until EOF, then clears process. On the next
             # chunk choose the schedule that is valid now, not a stale queue.
+            if drive and (counter%50==0 or cat!=current):
+                drive.request(cat,True)
             if player.process is None and cat != current:
                 current = cat
                 log("PROGRAM: " + cat)
@@ -169,6 +195,8 @@ def main():
         pass
     finally:
         player.stop()
+        if drive:
+            drive.close()
 
 if __name__ == "__main__":
     main()

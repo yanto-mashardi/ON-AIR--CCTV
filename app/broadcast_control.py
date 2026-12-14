@@ -8,9 +8,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 class Broadcast:
-    def __init__(self, library, config_path=None):
+    def __init__(self, library, config_path=None, drive_settings=None, drive_account=None):
         self.library = library
         self.config_path = config_path
+        self.drive_settings=drive_settings
+        self.drive_account=drive_account
+        self.drive_status=library.root/"drive-status.json"
         self.player = self.encoder = None
         self.state = "stopped"
         self.mode = "audio-test"
@@ -36,8 +39,16 @@ class Broadcast:
                                         self.encoder is None or self.encoder.poll() is not None):
             self.stop()
             self.state = "error"
+        drive={"enabled":bool(self.drive_settings),"message":"Drive belum dikonfigurasi"}
+        if self.drive_settings:
+            drive["message"]="Tekan Start untuk membaca Drive"
+            if self.state=="running":
+                try:
+                    drive.update(json.loads(self.drive_status.read_text()))
+                except (OSError,ValueError):
+                    pass
         return {"state": self.state, "mode": self.mode,
-                "configured": self.config_path is not None}
+                "configured": self.config_path is not None,"drive":drive}
 
     @staticmethod
     def terminate(proc):
@@ -74,6 +85,10 @@ class Broadcast:
                    "--audio-dir", str(self.library.audio)]
         if self.library.schedule.exists():
             command += ["--config", str(self.library.schedule)]
+        if self.drive_settings:
+            self.drive_status.unlink(missing_ok=True)
+            command += ["--drive-settings",str(self.drive_settings),"--drive-account",
+                        str(self.drive_account),"--drive-status",str(self.drive_status)]
         encoder = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
         if config:
             encoder += ["-thread_queue_size", "128", "-i", config["input"]]

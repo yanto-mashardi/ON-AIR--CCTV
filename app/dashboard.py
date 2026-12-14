@@ -90,12 +90,12 @@ class Library:
                 tmp.unlink(missing_ok=True)
 
 class Server(HTTPServer):
-    def __init__(self, address, root, token, stream_config=None):
+    def __init__(self, address, root, token, stream_config=None, drive_settings=None, drive_account=None):
         if address[0] != "127.0.0.1" or len(token) < 32 or not token.isascii():
             raise ValueError("Loopback dan token ASCII minimal 32 karakter diperlukan")
         self.library = Library(root)
         self.token = token
-        self.broadcast = Broadcast(self.library, stream_config)
+        self.broadcast = Broadcast(self.library, stream_config, drive_settings, drive_account)
         super().__init__(address, Handler)
 
     def service_actions(self):
@@ -223,7 +223,11 @@ def main():
     stream_config = Path(credential_dir)/"stream-config" if credential_dir else None
     if stream_config is not None and not stream_config.is_file():
         stream_config = None
-    with Server(("127.0.0.1", args.port), args.data_dir, token_file.read_text().strip(), stream_config) as server:
+    drive_settings=Path(credential_dir)/"drive-settings" if credential_dir else None
+    drive_account=Path(credential_dir)/"drive-account" if credential_dir else None
+    if not (drive_settings and drive_account and drive_settings.is_file() and drive_account.is_file()):
+        drive_settings=drive_account=None
+    with Server(("127.0.0.1", args.port), args.data_dir, token_file.read_text().strip(), stream_config, drive_settings, drive_account) as server:
         print("ON-AIR preview listening on loopback", flush=True)
         server.serve_forever()
 

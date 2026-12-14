@@ -33,3 +33,6 @@ Browser dashboard authentication and audio-test running status observed. Screens
 
 ## Finish Current Track stage
 New tests inspect decoded frequencies on both sides of schedule changes, and verify a long MP3 skips a fully expired program. CI result must be verified for current SHA; VPS deployment and on-air timing remain untested.
+
+## Drive integration stage
+Folder structure created and verified in Drive. Upload duration error observed; exact MP3 not inspected. CI mock cache and existing tests only; real credential setup and YouTube test pending.

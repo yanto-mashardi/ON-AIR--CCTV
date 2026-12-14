@@ -35,3 +35,8 @@
 - Wait for active MP3 EOF before automatic schedule switch; skip expired slots; preserve manual stop/reset.
 - Update demo fixtures and signal/overrun tests.
 - Document proposed read-only Google Drive cache; no Drive connection or VPS package changes.
+
+## 2026-12-14 — Drive read-only integration and YouTube synthetic test
+- Add bounded asynchronous Drive cache and credential-gated dashboard source, preserve local fallback.
+- Add mock cache test and isolated 90-second YouTube RTMPS test script.
+- Drive authentication, VPS resource load and actual stream remain unverified.

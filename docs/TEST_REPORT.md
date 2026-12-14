@@ -15,3 +15,6 @@ Sumber: keluaran terminal yang disampaikan operator; tidak ada akses SSH langsun
 RAM peak Audio Lite dilaporkan 1.4 MB; angka tidak dianggap representatif sebelum verifikasi ulang. Pesan broken pipe pada pengujian AV muncul ketika proses uji ditutup setelah output valid. PID dan timestamp tujuh service BIMA2/pendukung tidak berubah saat instalasi dan tes Liquidsoap; pemeriksaan setelah Audio Lite belum dilaporkan.
 
 Tes simulasi bukan jaminan beban produksi 24 jam. Uji fungsional BIMA2, latency, network, audio continuity, autentikasi dan rollback diperlukan sebelum migrasi.
+
+## Stage scheduler development
+CI checks tersedia pada tab Actions; hasil tidak dianggap lulus sebelum run pada SHA yang diperiksa selesai sukses. Uji VPS masih pending. Jangan menyamakan CI runner dengan batas sumber daya produksi.

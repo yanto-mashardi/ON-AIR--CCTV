@@ -1,0 +1,25 @@
+name: ON-AIR CI
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scheduler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg on disposable runner
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Validate syntax
+        run: |
+          for f in scripts/*.sh archive/liquidsoap/*.sh; do bash -n "$f"; done
+          python3 -m compileall -q app tests
+      - name: Unit and FFmpeg integration tests
+        run: python3 -m unittest discover -s tests -v

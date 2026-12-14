@@ -3,7 +3,7 @@
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 DST=/opt/cctv-broadcast
-FILES=(config/mediamtx.yml scripts/test-av.sh scripts/test-audio-lite.sh app/audio_scheduler.py scripts/test-scheduler.sh scripts/check-bima2.sh)
+FILES=(config/mediamtx.yml config/schedule.example.json scripts/test-av.sh scripts/test-audio-lite.sh app/audio_scheduler.py scripts/test-scheduler.sh scripts/check-bima2.sh)
 MODE="${1:---check}"
 case "$MODE" in --check|--apply) ;; *) echo "Usage: $0 [--check|--apply]" >&2; exit 2;; esac
 git -C "$SRC" diff --quiet HEAD -- || { echo "Checkout modified; abort"; exit 1; }

@@ -11,4 +11,4 @@
 
 - Dashboard preview menggunakan HTTPServer Python loopback 8767, token, JSON atomik, StateDirectory terpisah; tidak mengontrol layanan sistem. Lihat DASHBOARD.md.
 
-- Automatic schedule boundary: finish current MP3, then follow current WIB category; manual Stop/Reset still interrupts. Google Drive cache is a proposed future stage, not connected yet.
+- Automatic schedule boundary: finish current MP3, then follow current WIB category; manual Stop/Reset still interrupts. Google Drive bounded cache adapter exists; real Drive authentication and VPS tests remain pending.

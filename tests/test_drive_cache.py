@@ -35,5 +35,23 @@ class CacheTests(unittest.TestCase):
             finally:
                 cache.close()
                 cache.thread.join(2)
+    def test_active_protected_during_eviction(self):
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d)
+            cache=DriveCache(Fake(),base/"cache",base/"status.json",quota=32)
+            try:
+                cache.close()
+                cache.thread.join(2)
+                active=cache.directory/"active.mp3"
+                old=cache.directory/"old.mp3"
+                active.write_bytes(b"x"*16)
+                old.write_bytes(b"x"*16)
+                cache.active=active
+                cache.reserve(16,cache.directory/"new.mp3")
+                self.assertTrue(active.exists())
+                self.assertFalse(old.exists())
+            finally:
+                cache.close()
+
 if __name__=="__main__":
     unittest.main()

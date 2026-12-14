@@ -21,6 +21,7 @@ class Rclone:
             raise ValueError("Invalid Drive folder ID")
         self.args = ["rclone", "--config", "/dev/null", "--drive-scope", "drive.readonly",
                      "--drive-root-folder-id", root, "--drive-service-account-file", str(account),
+                     "--drive-skip-shortcuts",
                      "--retries", "1", "--low-level-retries", "2", "--contimeout", "10s",
                      "--timeout", "20s", "--bwlimit", "512k"]
     def list(self, cat):
@@ -65,6 +66,7 @@ class DriveCache:
         self.positions = {}
         self.requests = {}
         self.retry = {}
+        self.bad_until = {}
         self.active = None
         self.current_name = None
         self.message = "Menunggu Google Drive"
@@ -92,6 +94,14 @@ class DriveCache:
         if cat not in CATS:
             return
         with self.lock:
+            rows=self.catalog.get(cat,[])
+            if time.monotonic()-self.refreshed.get(cat,-10000)<120:
+                if not rows:
+                    return
+                row=rows[self.positions.get(cat,0)%len(rows)]
+                path=self.path(cat,row)
+                if path.is_file() and self.bad_until.get(path,0)<=time.monotonic():
+                    return
             self.requests[cat] = bool(priority or self.requests.get(cat))
         self.event.set()
 
@@ -108,6 +118,8 @@ class DriveCache:
                 row=rows[i]
                 path=self.path(cat,row)
                 if failed.get(path,0)>time.monotonic():
+                    self.bad_until[path]=max(self.bad_until.get(path,0),failed[path])
+                if self.bad_until.get(path,0)>time.monotonic():
                     continue
                 if path.is_file():
                     self.positions[cat]=(i+1)%n
@@ -154,8 +166,17 @@ class DriveCache:
             if not rows:
                 self.message="Folder kosong"
                 return
-            row=rows[self.positions.get(cat,0)%len(rows)]
-            path=self.path(cat,row)
+            index=self.positions.get(cat,0)%len(rows)
+            for step in range(len(rows)):
+                i=(index+step)%len(rows)
+                row=rows[i]
+                path=self.path(cat,row)
+                if self.bad_until.get(path,0)<=time.monotonic():
+                    self.positions[cat]=i
+                    break
+            else:
+                self.message="Semua file sedang dalam cooldown"
+                return
             if path.is_file():
                 self.message="Audio cache siap"
                 return
@@ -168,10 +189,17 @@ class DriveCache:
             with self.lock:
                 os.replace(tmp,path)
                 self.message="Audio cache siap"
+        except (OSError,ValueError,subprocess.SubprocessError):
+            with self.lock:
+                self.bad_until[path]=time.monotonic()+120
+                if self.positions.get(cat,0)%len(rows)==i:
+                    self.positions[cat]=(i+1)%len(rows)
+            raise
         finally:
             tmp.unlink(missing_ok=True)
 
     def run(self):
+        last_publish=0.0
         while not self.closed:
             self.event.wait(0.5)
             self.event.clear()
@@ -187,11 +215,13 @@ class DriveCache:
                     with self.lock:
                         self.retry[cat]=time.monotonic()+30
                         self.message="Drive gagal; coba kembali otomatis"
-            try:
-                with self.lock:
-                    self.publish()
-            except OSError:
-                pass
+            if cat or time.monotonic()-last_publish>=2:
+                try:
+                    with self.lock:
+                        self.publish()
+                    last_publish=time.monotonic()
+                except OSError:
+                    pass
 
     def close(self):
         self.closed=True

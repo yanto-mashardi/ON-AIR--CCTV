@@ -30,3 +30,8 @@
 - Add upload transfer progress, server validation status, inline result/errors, duplicate-click protection and library-only refresh.
 - Add authenticated MP3 preview with browser audio controls; no live audio claim.
 - Add byte-for-byte retrieval/authentication tests and JavaScript syntax CI check.
+
+## 2026-12-14 — Finish Current Track
+- Wait for active MP3 EOF before automatic schedule switch; skip expired slots; preserve manual stop/reset.
+- Update demo fixtures and signal/overrun tests.
+- Document proposed read-only Google Drive cache; no Drive connection or VPS package changes.

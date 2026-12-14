@@ -30,3 +30,6 @@ SSH tunnel reached dashboard HTTP backend; root with utm_source query returned 4
 
 ## Upload feedback report
 Browser dashboard authentication and audio-test running status observed. Screenshot shows library empty with 0.0 MiB and selected file; no upload success confirmed. Added local status/progress and authenticated byte-for-byte preview regression tests; actual browser progress/playback and VPS load still need operator verification.
+
+## Finish Current Track stage
+New tests inspect decoded frequencies on both sides of schedule changes, and verify a long MP3 skips a fully expired program. CI result must be verified for current SHA; VPS deployment and on-air timing remain untested.

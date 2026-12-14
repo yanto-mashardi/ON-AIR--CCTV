@@ -13,7 +13,7 @@ for CAT in murottal almatsurat-pagi ceramah almatsurat-sore; do
 
     ffmpeg -hide_banner -loglevel error -y \
     -f lavfi -i "sine=frequency=$FREQ:sample_rate=44100" \
-    -t 8 -ac 2 -c:a libmp3lame -b:a 128k \
+    -t 3 -ac 2 -c:a libmp3lame -b:a 128k \
     "$DIR/$CAT/test.mp3"
 
     FREQ=$((FREQ+100))

@@ -9,11 +9,11 @@ from app.audio_scheduler import DEFAULT, CHUNK, SILENCE, Scheduler, validate, ca
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def tone(path, hz):
+def tone(path, hz, duration=8):
     path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
                     "-i", f"sine=frequency={hz}:sample_rate=44100",
-                    "-t", "8", "-ac", "2", "-c:a", "libmp3lame", str(path)], check=True)
+                    "-t", str(duration), "-ac", "2", "-c:a", "libmp3lame", str(path)], check=True)
 
 class SchedulerTests(unittest.TestCase):
     def test_boundaries(self):
@@ -61,23 +61,38 @@ class SchedulerTests(unittest.TestCase):
             finally:
                 player.stop()
 
+    def test_overrun_skips_expired_slot(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for cat, hz in (("murottal",300),("almatsurat-pagi",400),("ceramah",500),("almatsurat-sore",600)):
+                tone(base/cat/"test.mp3", hz, duration=8)
+            result = subprocess.run(["python3", str(ROOT/"app/audio_scheduler.py"), "--audio-dir", d, "--demo"],
+                                    capture_output=True, check=True, timeout=60)
+            programs = [line for line in result.stderr.decode().splitlines() if line.startswith("PROGRAM:")]
+            self.assertEqual(programs, ["PROGRAM: murottal", "PROGRAM: almatsurat-pagi",
+                                        "PROGRAM: almatsurat-sore", "PROGRAM: murottal"])
+            self.assertEqual(len(result.stdout), 250*CHUNK)
+
     def test_demo_signal_and_duration(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             for cat, hz in (("murottal",300),("almatsurat-pagi",400),("ceramah",500),("almatsurat-sore",600)):
-                tone(base/cat/"test.mp3", hz)
+                tone(base/cat/"test.mp3", hz, duration=3)
             result = subprocess.run(["python3", str(ROOT/"app/audio_scheduler.py"), "--audio-dir", d, "--demo"],
                                     capture_output=True, check=True, timeout=60)
             self.assertEqual(len(result.stdout), 250*CHUNK)
             self.assertEqual(result.stderr.decode().count("PROGRAM:"), 5)
-            # Count positive zero crossings over a stable one-second window per slot.
-            for i, expected in enumerate((300,400,500,600,300)):
-                offset = (i*5+1)*44100*4
-                samples = array("h", result.stdout[offset:offset+44100*4])[::2]
+            # 3-second files intentionally cross 5-second schedule boundaries.
+            # At 5.2, 10.2 and 20.2 the previous file must still be audible.
+            # Sample stable half-second windows, including after delayed changes.
+            for second, expected in ((1,300),(5.2,300),(7,400),(10.2,400),
+                                     (13,500),(16,600),(20.2,600),(22.5,300)):
+                offset = round(second*44100)*4
+                samples = array("h", result.stdout[offset:offset+22050*4])[::2]
                 if __import__("sys").byteorder != "little":
                     samples.byteswap()
                 crossings = sum(a <= 0 < b for a,b in zip(samples,samples[1:]))
-                self.assertLess(abs(crossings-expected), 5)
+                self.assertLess(abs(crossings-expected/2), 5)
             out = base/"out.m4a"
             subprocess.run(["ffmpeg","-v","error","-f","s16le","-ar","44100","-ac","2",
                             "-i","pipe:0","-c:a","aac","-b:a","128k",str(out)],

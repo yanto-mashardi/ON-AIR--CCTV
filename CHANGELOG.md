@@ -57,4 +57,4 @@
 - Keep scheduler and background download alive during encoder-only reconnect; manual stop still terminates all owned children.
 
 ## 2026-12-14 — FFmpeg 6.1 streamcopy watchdog fix
-- Use per-video-packet mux statistics and output bytes rather than missing frame metric; keep stall recovery and audio cache across reconnect. No FFmpeg upgrade or transcoding.
+- Use advancing output bytes and media time rather than missing frame metric; keep stall recovery and audio cache across reconnect. No FFmpeg upgrade or transcoding.

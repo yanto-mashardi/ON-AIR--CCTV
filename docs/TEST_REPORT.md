@@ -45,3 +45,5 @@ Drive folder listing showed AAC files. Add MP3/AAC/M4A listing, cache quota and 
 
 ## False watchdog restarts
 VPS observed 254 retries, local reader closed at ~40-second intervals, progress bitrate 2140.7 kbit/s speed 1.01x and zero frame. Identified FFmpeg 6.1 streamcopy progress defect. Regression uses real streamcopy with AAC and per-packet stats, plus no-frame mock. Live VPS validation required.
+
+First CI: 22/23 passed; real streamcopy mux statistics test failed (counter absent). Replace with output byte/media time heartbeat and ffprobe verification of actual test video. No deployment until CI success.

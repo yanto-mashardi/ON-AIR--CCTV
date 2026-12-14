@@ -39,12 +39,13 @@ class ControlTests(unittest.TestCase):
             control.encoder.poll.return_value=None
             control.player.poll.return_value=None
             control.last_video=50
-            control.last_output=70
+            control.last_media_time=70
+            control.last_output=50
             control.started_at=40
             with patch.object(control,"observe"), patch.object(control,"cleanup_encoder",side_effect=lambda: setattr(control,"encoder",None)), patch.object(control,"cleanup",side_effect=lambda: (setattr(control,"encoder",None),setattr(control,"player",None))), patch.object(control,"launch") as launch, patch("broadcast_control.time.monotonic",return_value=71) as clock:
                 control.tick()
                 self.assertEqual(control.state,"reconnecting")
-                self.assertIn("Paket video",control.reason)
+                self.assertIn("Byte output",control.reason)
                 self.assertEqual(control.retry_at,76)
                 self.assertIsNotNone(control.player)
                 self.assertIsNone(control.encoder)
@@ -72,7 +73,7 @@ class ControlTests(unittest.TestCase):
                 control.observe(20)
                 self.assertEqual(control.last_video,20)
 
-    def test_streamcopy_packet_heartbeat_without_frame_stats(self):
+    def test_streamcopy_output_heartbeat_without_frame_stats(self):
         with tempfile.TemporaryDirectory() as d:
             control=Broadcast(Library(d))
             control.mode="youtube"
@@ -85,18 +86,18 @@ class ControlTests(unittest.TestCase):
             control.started_at=0
             control.retries=4
             # Reproduce FFmpeg 6.1: no frame/fps metrics, actual mux packets.
-            with patch.object(control,"drain",side_effect=[b"total_size=1000000\nout_time_us=41000000\nspeed=1.01x\n",b"ON_AIR_VIDEO=1000\n"]), patch("broadcast_control.time.monotonic",return_value=41):
+            with patch.object(control,"drain",side_effect=[b"total_size=1000000\nout_time_us=41000000\nspeed=1.01x\n",b""]), patch("broadcast_control.time.monotonic",return_value=41):
                 control.tick()
             self.assertEqual(control.state,"running")
-            self.assertEqual(control.last_frame,1001)
-            self.assertEqual(control.last_video,41)
+            self.assertEqual(control.last_frame,0)
+            self.assertEqual(control.last_media_time,41)
             self.assertEqual(control.last_output,41)
-            with patch.object(control,"drain",side_effect=[b"total_size=1200000\n",b"ON_AIR_VIDEO=1500\n"]), patch("broadcast_control.time.monotonic",return_value=62):
+            with patch.object(control,"drain",side_effect=[b"total_size=1200000\nout_time_us=62000000\n",b""]), patch("broadcast_control.time.monotonic",return_value=62):
                 control.tick()
             self.assertEqual(control.state,"running")
             self.assertEqual(control.retries,0)
 
-    def test_real_ffmpeg_streamcopy_mux_packet_stats(self):
+    def test_real_ffmpeg_streamcopy_output_stats(self):
         with tempfile.TemporaryDirectory() as d:
             source=Path(d)/"source.mp4"
             output=Path(d)/"output.flv"
@@ -105,16 +106,17 @@ class ControlTests(unittest.TestCase):
             result=subprocess.run(["ffmpeg","-nostdin","-v","error","-nostats","-progress","pipe:1",
                                    "-i",str(source),"-f","lavfi","-i","anullsrc=r=44100:cl=stereo",
                                    "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac",
-                                   "-stats_mux_pre:v:0","pipe:2","-stats_mux_pre_fmt:v:0","ON_AIR_VIDEO={n}",
                                    "-shortest","-f","flv",str(output)],capture_output=True,check=True,timeout=15)
             control=Broadcast(Library(d))
             control.mode="youtube"
             control.encoder=Mock()
             with patch.object(control,"drain",side_effect=[result.stdout,result.stderr]):
                 control.observe(10)
-            self.assertGreaterEqual(control.last_frame,45)
             self.assertGreater(control.output_bytes,0)
-            self.assertEqual(control.last_video,10)
+            self.assertGreater(control.output_time_us,0)
+            self.assertEqual(control.last_media_time,10)
+            probe=subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-count_packets","-show_entries","stream=nb_read_packets","-of","json",str(output)],timeout=10)
+            self.assertGreaterEqual(int(json.loads(probe)["streams"][0]["nb_read_packets"]),45)
             self.assertEqual(control.error_hint,"")
 
     def test_transfer_progress_reads_partial_file(self):

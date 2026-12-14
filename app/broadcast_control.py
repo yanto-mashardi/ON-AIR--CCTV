@@ -31,6 +31,8 @@ class Broadcast:
         self.reason = ""
         self.error_hint = ""
         self.metrics = {}
+        self.last_output = None
+        self.output_bytes = 0
 
     def config(self):
         if self.config_path is None:
@@ -69,7 +71,15 @@ class Broadcast:
                 value=v.strip().decode("ascii","ignore")
                 if re.fullmatch(r"[0-9.]+(?:kbits/s|x)?|N/A",value):
                     self.metrics[k.decode()]=value
-            if k == b"frame":
+            if k == b"total_size":
+                try:
+                    size = int(v)
+                except ValueError:
+                    continue
+                if size > self.output_bytes:
+                    self.output_bytes = size
+                    self.last_output = now
+            if k == b"frame" and self.mode != "youtube":
                 try:
                     frame = int(v)
                 except ValueError:
@@ -82,6 +92,13 @@ class Broadcast:
         lines = self.error_buf.split(b"\n")
         self.error_buf = lines.pop()[-4096:]
         for line in lines:
+            packet = re.fullmatch(rb"ON_AIR_VIDEO=(\d+)", line.strip())
+            if packet:
+                count = int(packet[1]) + 1
+                if count > self.last_frame:
+                    self.last_frame = count
+                    self.last_video = now
+                continue
             lower = line.lower()
             if any(x in lower for x in (b"broken pipe", b"connection reset", b"timed out", b"connection refused", b"input/output error", b"end of file")):
                 self.error_hint = "Koneksi input/output terputus atau timeout"
@@ -113,11 +130,13 @@ class Broadcast:
             if self.encoder.poll() is not None or self.player is None or self.player.poll() is not None:
                 self.failed("Proses encoder atau scheduler berhenti", now)
             elif self.mode == "youtube":
-                if self.last_video is None and now-self.started_at > 40:
-                    self.failed("Video tidak mulai dalam 40 detik", now)
+                if (self.last_video is None or self.last_output is None) and now-self.started_at > 40:
+                    self.failed("Paket video atau output belum mulai dalam 40 detik", now)
                 elif self.last_video is not None and now-self.last_video > 20:
-                    self.failed("Frame video tidak bertambah selama 20 detik", now)
-                elif self.last_video is not None and now-self.started_at > 60:
+                    self.failed("Paket video tidak bertambah selama 20 detik", now)
+                elif self.last_output is not None and now-self.last_output > 20:
+                    self.failed("Byte output tidak bertambah selama 20 detik", now)
+                elif self.last_video is not None and self.last_output is not None and now-self.started_at > 60:
                     self.retries = 0
         if self.wanted and self.state == "reconnecting" and now >= self.retry_at:
             try:
@@ -158,7 +177,8 @@ class Broadcast:
         return {"state": self.state, "mode": self.mode,
                 "configured": self.config_path is not None,"drive":drive,
                 "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,"playback":playback,
-                "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
+                "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and self.last_output is not None and time.monotonic()-max(0,min(self.last_video,self.last_output))<10,
+                "video_packets":self.last_frame,"output_bytes":self.output_bytes,
                 "retries":self.retries,"reason":self.reason,
                 "retry_in":max(0,round(self.retry_at-time.monotonic())) if self.state=="reconnecting" else 0}
 
@@ -204,6 +224,8 @@ class Broadcast:
         self.reason = ""
         self.last_video = None
         self.last_frame = 0
+        self.last_output = None
+        self.output_bytes = 0
 
     def start(self):
         if self.wanted:
@@ -238,7 +260,8 @@ class Broadcast:
                     "-ac", "2", "-i", "pipe:0"]
         if config:
             encoder += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                        "-b:a", "128k", "-shortest", "-rw_timeout", "15000000", "-f", "flv", "-flvflags", "no_duration_filesize", config["output"]]
+                        "-b:a", "128k", "-stats_mux_pre:v:0", "pipe:2",
+                        "-stats_mux_pre_fmt:v:0", "ON_AIR_VIDEO={n}", "-shortest", "-rw_timeout", "15000000", "-f", "flv", "-flvflags", "no_duration_filesize", config["output"]]
         else:
             encoder += ["-c:a", "aac", "-b:a", "128k", "-f", "null", "-"]
         try:
@@ -260,6 +283,8 @@ class Broadcast:
         self.last_frame = 0
         self.metrics = {}
         self.last_video = None
+        self.last_output = None
+        self.output_bytes = 0
         self.started_at = time.monotonic()
         self.progress_buf = self.error_buf = b""
         self.error_hint = ""

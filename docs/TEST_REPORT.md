@@ -42,3 +42,6 @@ Operator logs show multiple publisher unexpected EOFs and reader termination. At
 
 ## Audio format support
 Drive folder listing showed AAC files. Add MP3/AAC/M4A listing, cache quota and actual FFmpeg decoding tests with generated audio; user files and VPS authentication still require verification. No user filenames or credentials committed.
+
+## False watchdog restarts
+VPS observed 254 retries, local reader closed at ~40-second intervals, progress bitrate 2140.7 kbit/s speed 1.01x and zero frame. Identified FFmpeg 6.1 streamcopy progress defect. Regression uses real streamcopy with AAC and per-packet stats, plus no-frame mock. Live VPS validation required.

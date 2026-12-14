@@ -27,3 +27,6 @@ ssh -N -o ExitOnForwardFailure=yes -L 8767:127.0.0.1:8767 root@IP_VPS
 Buka http://127.0.0.1:8767 dan masukkan token. Preview berhenti setelah 1 jam atau dengan systemctl stop broadcast-web. StateDirectory dipertahankan, terpisah dari audio lama. Untuk uji integrasi nanti scheduler dapat membaca --audio-dir /var/lib/on-air-cctv-preview/audio --config /var/lib/on-air-cctv-preview/schedule.json dengan hak akses service yang sesuai. Jangan mulai stream saat ini.
 
 Uji fungsi: token salah ditolak, upload file kecil MP3, simpan jadwal, refresh, hapus file uji, pastikan PID BIMA2 sama dan dashboard Dishub normal. Batas resource hanya target pengujian. CI menguji API/validasi/upload/delete dengan file simulasi, bukan interaksi browser dan bukan VPS.
+
+## Update kontrol dan domain
+Lihat [DOMAIN.md](DOMAIN.md) untuk unit permanen, HTTPS dan kontrol proses. Preview tanpa credential stream menjalankan uji audio; belum mengirim ke YouTube. Panduan transient di atas adalah baseline lama.

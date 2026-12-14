@@ -17,3 +17,8 @@
 - Catat scheduler VPS lulus dan sinkronisasi commit 7d79977.
 - Tambah dashboard loopback, token, jadwal JSON, upload/delete MP3, kuota dan uji API.
 - Preview memakai StateDirectory tersendiri; tidak mengendalikan siaran atau layanan BIMA2.
+
+## 2026-12-14 — Rumahku domain and controls
+- Add actual owned process Start/Stop/Reset, audio-test mode and gated YouTube config.
+- Add independent persistent dashboard unit, Nginx HTTP/HTTPS templates and domain runbook.
+- No changes to live CCTV, BIMA2, DNS or VPS from GitHub.

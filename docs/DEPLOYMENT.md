@@ -53,3 +53,6 @@ Sebelum merge, periksa ON-AIR CI pada SHA development/PR yang tepat. Sesudah mer
 
 ## Dashboard preview
 Ikuti [DASHBOARD.md](DASHBOARD.md) setelah CI main sukses dan sinkronisasi runtime. Tidak ada perubahan Nginx/firewall. Stop broadcast-web sebelum sync berikutnya.
+
+## Rumahku domain
+See [DOMAIN.md](DOMAIN.md). Stop only broadcast-web before synchronizing. Confirm CI main success. Domain and Nginx changes require operator preflight; do not auto-deploy.

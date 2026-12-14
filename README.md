@@ -19,3 +19,5 @@ GitHub adalah sumber kode; runtime di /opt/cctv-broadcast. Jangan mengubah BIMA2
 [Rancangan scheduler](docs/SCHEDULER.md). Validasi sintaks: bash -n untuk setiap file scripts/*.sh dan python3 -m py_compile app/audio_scheduler.py. Tes runtime menggunakan systemd-run sesuai dokumentasi. Tidak ada auto-deploy.
 
 - [Dashboard preview](docs/DASHBOARD.md)
+
+- [Domain Rumahku dan kontrol Start/Stop/Reset](docs/DOMAIN.md)

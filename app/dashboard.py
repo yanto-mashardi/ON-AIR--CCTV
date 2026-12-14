@@ -12,6 +12,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from audio_scheduler import CATEGORIES, DEFAULT, validate
+from broadcast_control import Broadcast
 
 MAX_UPLOAD = 64 * 1024 * 1024
 QUOTA = 3 * 1024**3
@@ -89,12 +90,20 @@ class Library:
                 tmp.unlink(missing_ok=True)
 
 class Server(HTTPServer):
-    def __init__(self, address, root, token):
+    def __init__(self, address, root, token, stream_config=None):
         if address[0] != "127.0.0.1" or len(token) < 32 or not token.isascii():
             raise ValueError("Loopback dan token ASCII minimal 32 karakter diperlukan")
         self.library = Library(root)
         self.token = token
+        self.broadcast = Broadcast(self.library, stream_config)
         super().__init__(address, Handler)
+
+    def service_actions(self):
+        self.broadcast.status()
+
+    def server_close(self):
+        self.broadcast.stop()
+        super().server_close()
 
     def get_request(self):
         sock, addr = super().get_request()
@@ -133,8 +142,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authenticated():
             return self.send(401, {"error": "Token tidak valid"})
         try:
+            if method == "GET" and url.path == "/api/broadcast":
+                return self.send(200, self.server.broadcast.status())
+            if method == "POST" and url.path == "/api/broadcast":
+                body = json.loads(self.rfile.read(self.length(1024)))
+                return self.send(200, self.server.broadcast.action(body["action"]))
             if method == "GET" and url.path == "/api/state":
-                return self.send(200, {"schedule": lib.config(), "audio": lib.listing(), "mode": "preview", "quota": QUOTA})
+                return self.send(200, {"schedule": lib.config(), "audio": lib.listing(), "mode": "preview", "quota": QUOTA, "broadcast": self.server.broadcast.status()})
             if method == "POST" and url.path == "/api/schedule":
                 body = json.loads(self.rfile.read(self.length(MAX_JSON)))
                 validate(body)
@@ -176,7 +190,11 @@ def main():
     parser.add_argument("--token-file", type=Path)
     args = parser.parse_args()
     token_file = args.token_file or Path(os.environ["CREDENTIALS_DIRECTORY"])/"dashboard-token"
-    with Server(("127.0.0.1", args.port), args.data_dir, token_file.read_text().strip()) as server:
+    credential_dir = os.environ.get("CREDENTIALS_DIRECTORY")
+    stream_config = Path(credential_dir)/"stream-config" if credential_dir else None
+    if stream_config is not None and not stream_config.is_file():
+        stream_config = None
+    with Server(("127.0.0.1", args.port), args.data_dir, token_file.read_text().strip(), stream_config) as server:
         print("ON-AIR preview listening on loopback", flush=True)
         server.serve_forever()
 

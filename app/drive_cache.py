@@ -76,6 +76,7 @@ class DriveCache:
         self.bad_until = {}
         self.active = None
         self.current_name = None
+        self.current_category = None
         self.message = "Menunggu Google Drive"
         self.transfer = None
         self.last_transfer = None
@@ -145,6 +146,7 @@ class DriveCache:
                     self.positions[cat]=(i+1)%n
                     self.active=path
                     self.current_name=row["Name"]
+                    self.current_category=cat
                     os.utime(path,None)
                     self.request(cat,True)
                     return path
@@ -158,6 +160,7 @@ class DriveCache:
         with self.lock:
             self.active=None
             self.current_name=None
+            self.current_category=None
 
     def reserve(self, size, protect):
         if size>self.quota:

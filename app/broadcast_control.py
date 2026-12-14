@@ -16,6 +16,7 @@ class Broadcast:
         self.drive_settings=drive_settings
         self.drive_account=drive_account
         self.drive_status=library.root/"drive-status.json"
+        self.playback_status=library.root/"playback-status.json"
         self.player = self.encoder = None
         self.state = "stopped"
         self.mode = "audio-test"
@@ -147,9 +148,16 @@ class Broadcast:
                         transfer["phase"]="validating" if done>=size else "downloading"
                 except (OSError,ValueError):
                     pass
+        playback={}
+        if self.wanted and self.player is not None:
+            try:
+                playback=json.loads(self.playback_status.read_text())
+                playback["stale"]=time.time()-playback["updated"]>5
+            except (OSError,ValueError,KeyError,TypeError):
+                playback={}
         return {"state": self.state, "mode": self.mode,
                 "configured": self.config_path is not None,"drive":drive,
-                "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,
+                "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,"playback":playback,
                 "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
                 "retries":self.retries,"reason":self.reason,
                 "retry_in":max(0,round(self.retry_at-time.monotonic())) if self.state=="reconnecting" else 0}
@@ -217,7 +225,7 @@ class Broadcast:
         self.mode = "youtube" if config else "audio-test"
         self.library.config()  # fail early on invalid JSON
         command = [sys.executable, "-u", str(Path(__file__).parent/"audio_scheduler.py"),
-                   "--audio-dir", str(self.library.audio)]
+                   "--audio-dir", str(self.library.audio), "--playback-status", str(self.playback_status)]
         if self.library.schedule.exists():
             command += ["--config", str(self.library.schedule)]
         if self.drive_settings:
@@ -237,6 +245,7 @@ class Broadcast:
             if self.player is None or self.player.poll() is not None:
                 self.cleanup()
                 self.drive_status.unlink(missing_ok=True)
+                self.playback_status.unlink(missing_ok=True)
                 self.player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                 stderr=subprocess.DEVNULL, start_new_session=True)
             # Retain the PCM pipe across encoder reconnects. When the pipe fills,

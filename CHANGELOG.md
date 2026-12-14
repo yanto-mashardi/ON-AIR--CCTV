@@ -51,3 +51,7 @@
 ## 2026-12-14 — Drive AAC/M4A support
 - Accept MP3, AAC, M4A with source extension preserved, all counted against cache quota; require nonempty decoded sample.
 - Test remote listing, transfer and real decoding for each format; original Drive files unchanged.
+
+## 2026-12-14 — Drive transfer and local media telemetry
+- Actual partial-byte progress, validation status, Drive catalog, local PCM track/elapsed/peak and encoder FPS/bitrate.
+- Keep scheduler and background download alive during encoder-only reconnect; manual stop still terminates all owned children.

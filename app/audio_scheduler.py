@@ -7,6 +7,7 @@ import select
 import subprocess
 import sys
 import time
+from array import array
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -70,6 +71,10 @@ class Scheduler:
         self.process = None
         self.path = None
         self.had_data = False
+        self.samples_bytes = 0
+        self.track_name = None
+        self.track_category = None
+        self.track_source = None
 
     def files(self, folder):
         now = time.monotonic()
@@ -101,6 +106,9 @@ class Scheduler:
                 candidate=self.drive.choose("murottal",self.failed)
             if candidate is not None:
                 self.open_track(candidate)
+                self.track_name=self.drive.current_name
+                self.track_category=self.drive.current_category
+                self.track_source="drive"
                 return
         for folder in dict.fromkeys((category, "murottal")):
             available = self.files(folder)
@@ -109,11 +117,15 @@ class Scheduler:
                 self.path = available[i % len(available)]
                 self.positions[folder] = i + 1
                 self.open_track(self.path)
+                self.track_name=self.path.name
+                self.track_category=folder
+                self.track_source="local"
                 return
 
     def open_track(self,path):
         self.path=path
         self.had_data=False
+        self.samples_bytes=0
         log("PLAY: "+str(path))
         self.process=subprocess.Popen([
             "ffmpeg","-nostdin","-hide_banner","-loglevel","error","-threads","1",
@@ -143,6 +155,7 @@ class Scheduler:
                 failed = code != 0 or not (self.had_data or data)
                 break
             data.extend(part)
+        self.samples_bytes += len(data)
         self.had_data |= bool(data)
         if len(data) < CHUNK:
             if failed:
@@ -159,6 +172,7 @@ def main():
     parser.add_argument("--drive-settings", type=Path)
     parser.add_argument("--drive-account", type=Path)
     parser.add_argument("--drive-status", type=Path)
+    parser.add_argument("--playback-status", type=Path)
     args = parser.parse_args()
     config = json.loads(args.config.read_text()) if args.config else DEFAULT
     slots, volume = validate(config)
@@ -172,6 +186,7 @@ def main():
     player = Scheduler(args.audio_dir, volume, drive)
     current = None
     counter = 0
+    last_report = 0.0
     try:
         while not args.demo or counter < 250:
             if args.demo:
@@ -188,8 +203,26 @@ def main():
             if player.process is None and cat != current:
                 current = cat
                 log("PROGRAM: " + cat)
-            sys.stdout.buffer.write(player.read(current))
+            pcm=player.read(current)
+            sys.stdout.buffer.write(pcm)
             sys.stdout.buffer.flush()
+            if args.playback_status and time.monotonic()-last_report>=2:
+                last_report=time.monotonic()
+                playing=player.process is not None and player.had_data
+                samples=array("h",pcm)
+                if sys.byteorder!="little":
+                    samples.byteswap()
+                report={"updated":time.time(),"name":player.track_name if playing else None,
+                        "category":player.track_category if playing else None,
+                        "source":player.track_source if playing else "silence",
+                        "seconds":round(player.samples_bytes/(RATE*4),1) if playing else 0,
+                        "peak":round(max(map(abs,samples),default=0)/32768,4)}
+                tmp=args.playback_status.with_suffix(".tmp")
+                try:
+                    tmp.write_text(json.dumps(report))
+                    os.replace(tmp,args.playback_status)
+                except OSError:
+                    pass
             counter += 1
     except BrokenPipeError:
         pass

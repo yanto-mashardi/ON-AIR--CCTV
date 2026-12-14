@@ -60,7 +60,7 @@ class ControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             control=Broadcast(Library(d))
             control.encoder=Mock()
-            with patch.object(control,"drain",side_effect=[b"frame=5\\nout_time_us=100000\\n",b"",b"frame=5\\nout_time_us=200000\\n",b"",b"frame=6\\n",b""]):
+            with patch.object(control,"drain",side_effect=[b"frame=5\nout_time_us=100000\n",b"",b"frame=5\nout_time_us=200000\n",b"",b"frame=6\n",b""]):
                 control.observe(10)
                 self.assertEqual(control.last_video,10)
                 control.observe(15)

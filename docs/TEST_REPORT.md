@@ -27,3 +27,6 @@ Dashboard preview VPS dilaporkan active: 11.7 MiB RAM, 226 ms CPU saat idle awal
 
 ## Browser access report
 SSH tunnel reached dashboard HTTP backend; root with utm_source query returned 401 because handler compared raw URL. Workaround: open plain root. Regression fix checks parsed path; CI and VPS update must be verified separately.
+
+## Upload feedback report
+Browser dashboard authentication and audio-test running status observed. Screenshot shows library empty with 0.0 MiB and selected file; no upload success confirmed. Added local status/progress and authenticated byte-for-byte preview regression tests; actual browser progress/playback and VPS load still need operator verification.

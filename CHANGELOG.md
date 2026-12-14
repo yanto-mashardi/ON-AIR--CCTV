@@ -25,3 +25,8 @@
 
 ## 2026-12-14 — Root URL query fix
 - Serve dashboard HTML for root path even when tracking query parameters are present. API authentication unchanged; add regression tests.
+
+## 2026-12-14 — Upload feedback and MP3 preview
+- Add upload transfer progress, server validation status, inline result/errors, duplicate-click protection and library-only refresh.
+- Add authenticated MP3 preview with browser audio controls; no live audio claim.
+- Add byte-for-byte retrieval/authentication tests and JavaScript syntax CI check.

@@ -79,7 +79,7 @@ class Library:
                 f.flush()
                 check = subprocess.run(["ffprobe", "-v", "error", "-f", "mp3",
                     "-show_entries", "stream=codec_name,codec_type:format=duration",
-                    "-of", "json", str(tmp)], capture_output=True, timeout=8, check=True)
+                    "-of", "json", str(tmp)], capture_output=True, timeout=20, check=True)
                 info = json.loads(check.stdout)
                 if not any(s.get("codec_name") == "mp3" and s.get("codec_type") == "audio" for s in info.get("streams", [])):
                     raise ValueError("File bukan MP3")
@@ -120,9 +120,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; media-src blob:; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
+
+    def send_audio(self, path):
+        # Open before sending headers; stream bounded chunks rather than loading MP3 into RAM.
+        with path.open("rb") as source:
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(os.fstat(source.fileno()).st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                shutil.copyfileobj(source, self.wfile, length=65536)
+            except OSError:
+                # Browser cancelled or disconnected; never append JSON to audio body.
+                self.close_connection = True
 
     def authenticated(self):
         provided = self.headers.get("X-On-Air-Token", "")
@@ -154,11 +169,25 @@ class Handler(BaseHTTPRequestHandler):
                 validate(body)
                 atomic_json(lib.schedule, body)
                 return self.send(200, {"ok": True})
+            if method == "GET" and url.path == "/api/audio":
+                q = parse_qs(url.query)
+                return self.send_audio(lib.target(q["category"][0], q["name"][0]))
             if method in ("POST", "DELETE") and url.path == "/api/audio":
                 q = parse_qs(url.query)
                 cat, name = q["category"][0], q["name"][0]
                 if method == "POST":
-                    lib.upload(cat, name, self.rfile, self.length(MAX_UPLOAD))
+                    try:
+                        lib.upload(cat, name, self.rfile, self.length(MAX_UPLOAD))
+                    except FileExistsError:
+                        raise
+                    except ValueError as e:
+                        return self.send(400, {"error": str(e)})
+                    except subprocess.TimeoutExpired:
+                        return self.send(400, {"error": "Validasi MP3 melebihi batas waktu. Coba hentikan proses uji audio dan unggah kembali."})
+                    except subprocess.CalledProcessError:
+                        return self.send(400, {"error": "File tidak dapat dibaca sebagai MP3."})
+                    except OSError:
+                        return self.send(400, {"error": "Upload gagal: koneksi atau penyimpanan bermasalah."})
                 else:
                     lib.target(cat, name).unlink()
                 return self.send(200, {"ok": True})

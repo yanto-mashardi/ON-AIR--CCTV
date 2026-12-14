@@ -24,3 +24,6 @@ API tests ditambahkan, hasil CI harus diverifikasi pada head aktual. Preview VPS
 
 ## Stage Rumahku
 Dashboard preview VPS dilaporkan active: 11.7 MiB RAM, 226 ms CPU saat idle awal, port loopback. Uji browser belum dilaporkan; SSH tunnel dijalankan dari VPS dan konflik port. CI main dashboard sebelumnya 49234960514 sukses. Kontrol dan domain baru perlu CI serta pengujian VPS/HTTPS.
+
+## Browser access report
+SSH tunnel reached dashboard HTTP backend; root with utm_source query returned 401 because handler compared raw URL. Workaround: open plain root. Regression fix checks parsed path; CI and VPS update must be verified separately.

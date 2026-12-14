@@ -52,11 +52,17 @@ class DashboardTests(unittest.TestCase):
         path="/api/audio?category=murottal&name=test.mp3"
         self.assertEqual(self.request("POST",path,source.read_bytes())[0],200)
         self.assertEqual(self.request("POST",path,source.read_bytes())[0],409)
+        self.assertEqual(self.request("GET",path,auth=False)[0],401)
+        status,data=self.request("GET",path)
+        self.assertEqual(status,200)
+        self.assertEqual(data,source.read_bytes())
+        self.assertEqual(self.request("GET","/api/audio?category=murottal&name=..%2Fsource.mp3")[0],400)
         self.assertEqual(json.loads(self.request("GET","/api/state")[1])["audio"]["murottal"][0]["name"],"test.mp3")
         self.assertEqual(self.request("POST","/api/audio?category=murottal&name=bad.mp3",b"invalid")[0],400)
         self.assertEqual(self.request("POST","/api/audio?category=murottal&name=..%2Fbad.mp3",b"x")[0],400)
         self.assertEqual(self.request("DELETE",path)[0],200)
         self.assertEqual(self.request("DELETE",path)[0],404)
+        self.assertEqual(self.request("GET",path)[0],404)
 
 if __name__=="__main__":
     unittest.main()

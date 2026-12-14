@@ -30,3 +30,6 @@ Uji fungsi: token salah ditolak, upload file kecil MP3, simpan jadwal, refresh, 
 
 ## Update kontrol dan domain
 Lihat [DOMAIN.md](DOMAIN.md) untuk unit permanen, HTTPS dan kontrol proses. Preview tanpa credential stream menjalankan uji audio; belum mengirim ke YouTube. Panduan transient di atas adalah baseline lama.
+
+## Upload feedback and MP3 preview
+Upload shows browser transfer percentage, then indeterminate validation state, then success only after server confirms storage or a local error. Preview fetches authenticated MP3 bytes from the library, plays in browser with native controls, and does not represent live broadcast. Server streams bounded 64 KiB chunks; browser temporarily holds the file (max 64 MiB). No additional runtime packages. File listing refresh preserves unsaved schedule fields. Single operator/serial server remains a constraint; control polling paused during transfers. Test upload and playback manually after CI and VPS sync. If upload fails while audio-test running, stop audio test and retry after reviewing the error. ffprobe validation timeout 20 seconds. No claim that original upload failed for a specific reason until response is known.

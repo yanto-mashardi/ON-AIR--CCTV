@@ -9,7 +9,7 @@ Sumber: keluaran terminal yang disampaikan operator; tidak ada akses SSH langsun
 | AV lokal | Lulus | H264/AAC, 15.023 s, 879785 byte; CPU 2.270/24.980 s = 9.1%; RAM peak 51.4 MB; swap 0 |
 | Liquidsoap | Gagal | v2.2.4; timeout pada validasi 90 s; CPU 18.088 s, RAM 200 MB, swap 213.2 MB |
 | FFmpeg Audio Lite | Lulus | AAC 44100 Hz stereo, 20 s, 324650 byte, decode berhasil, CPU 3.740/27.551 s = 13.6%, swap 0 |
-| Scheduler | Belum diuji | Kode demo 25 s tersedia; belum ada log eksekusi |
+| Scheduler | Lulus VPS | 25.000 s AAC 44100 Hz stereo, 405676 byte, 5 program, CPU 5.346/34.588 s = 15.46%, swap 0 |
 | CCTV asli / YouTube / OBS | Belum diuji | Tidak dialihkan |
 
 RAM peak Audio Lite dilaporkan 1.4 MB; angka tidak dianggap representatif sebelum verifikasi ulang. Pesan broken pipe pada pengujian AV muncul ketika proses uji ditutup setelah output valid. PID dan timestamp tujuh service BIMA2/pendukung tidak berubah saat instalasi dan tes Liquidsoap; pemeriksaan setelah Audio Lite belum dilaporkan.
@@ -17,4 +17,7 @@ RAM peak Audio Lite dilaporkan 1.4 MB; angka tidak dianggap representatif sebelu
 Tes simulasi bukan jaminan beban produksi 24 jam. Uji fungsional BIMA2, latency, network, audio continuity, autentikasi dan rollback diperlukan sebelum migrasi.
 
 ## Stage scheduler development
-CI checks tersedia pada tab Actions; hasil tidak dianggap lulus sebelum run pada SHA yang diperiksa selesai sukses. Uji VPS masih pending. Jangan menyamakan CI runner dengan batas sumber daya produksi.
+CI checks tersedia pada tab Actions; hasil tidak dianggap lulus sebelum run pada SHA yang diperiksa selesai sukses. Uji VPS scheduler lulus pada commit 7d79977594fdf63600610e9da49665fe86bebbc6; seluruh file runtime MATCH, diff PID/status/timestamp BIMA2 kosong, RAM tersedia 1.3 GiB. RAM peak 1.4 MB tidak dianggap representatif. CI main run 49233932221 sukses. Jangan menyamakan CI runner dengan batas sumber daya produksi.
+
+## Dashboard stage
+API tests ditambahkan, hasil CI harus diverifikasi pada head aktual. Preview VPS belum diuji. Status uninstall Liquidsoap belum dilaporkan.

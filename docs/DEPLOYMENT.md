@@ -50,3 +50,6 @@ Belum ada service permanen. Setiap perubahan selanjutnya: branch pengembangan, c
 
 ## CI gate
 Sebelum merge, periksa ON-AIR CI pada SHA development/PR yang tepat. Sesudah merge, periksa CI main dan jalankan git pull --ff-only origin main hanya dari checkout main yang bersih. Config contoh tidak menyimpan rahasia. Jadwal opsional via --config, dimuat saat startup. Jangan menyalakan layanan produksi broadcast dari tahap scheduler.
+
+## Dashboard preview
+Ikuti [DASHBOARD.md](DASHBOARD.md) setelah CI main sukses dan sinkronisasi runtime. Tidak ada perubahan Nginx/firewall. Stop broadcast-web sebelum sync berikutnya.

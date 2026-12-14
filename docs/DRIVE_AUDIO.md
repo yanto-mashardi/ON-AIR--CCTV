@@ -13,3 +13,5 @@ Read-only background rclone worker; category list refresh at 120 seconds when re
 
 ## YouTube test
 Separate test event/key (prefer separate channel if existing live active), unlisted/private, auto-start disabled. Never reuse current CCTV key. Use scripts/test-youtube.sh in temporary systemd unit with runtime directory, LoadCredential youtube-test-key, DynamicUser, CPUQuota=25%, MemoryMax=192M, MemorySwapMax=0, RuntimeMaxSec=150. Synthetic H264 360p + AAC tone, 90 seconds; verifies endpoint/preview, not Drive content or real CCTV. Test event must be ended separately. See YOUTUBE_TEST.md.
+
+Operator prefers actual CCTV cutover; synthetic YouTube test is optional and not required. See LIVE_CCTV.md.

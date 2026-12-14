@@ -23,3 +23,5 @@ GitHub adalah sumber kode; runtime di /opt/cctv-broadcast. Jangan mengubah BIMA2
 - [Domain Rumahku dan kontrol Start/Stop/Reset](docs/DOMAIN.md)
 
 - [Google Drive audio source](docs/DRIVE_AUDIO.md)
+
+- [Direct CCTV live cutover](docs/LIVE_CCTV.md)

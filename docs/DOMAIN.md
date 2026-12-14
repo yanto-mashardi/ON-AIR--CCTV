@@ -38,3 +38,6 @@ Start launches real scheduler and encoder. Without optional root-provisioned str
 Actual YouTube mode is gated until independent relay, authenticated CCTV ingest and test stream are configured. No production stream migration in this stage. Root-only JSON credential later: input must be rtmp://127.0.0.1:1936/broadcast-test; output RTMPS YouTube a/b.rtmps.youtube.com on 443 with live2 stream key. Use systemd LoadCredential in a separate drop-in and restart only broadcast-web. Secret never in Git, UI or logs; FFmpeg target may be visible to local process inspection, so restrict trusted VPS access. Do not provision until camera migration and unlisted YouTube test approved.
 
 CI exercises process lifecycle in audio-test mode and destination restrictions, not public domain, TLS, or YouTube. 
+
+## Direct live cutover
+Operator approved direct camera migration. See [LIVE_CCTV.md](LIVE_CCTV.md). Domain/HTTPS not required for RTMP or YouTube.

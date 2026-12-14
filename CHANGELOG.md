@@ -40,3 +40,5 @@
 - Add bounded asynchronous Drive cache and credential-gated dashboard source, preserve local fallback.
 - Add mock cache test and isolated 90-second YouTube RTMPS test script.
 - Drive authentication, VPS resource load and actual stream remain unverified.
+
+- Add authenticated independent RTMP receiver and local live credential generator; direct CCTV cutover runbook. No actual VPS or camera change from GitHub.

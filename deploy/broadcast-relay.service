@@ -1,0 +1,22 @@
+[Unit]
+Description=ON-AIR independent authenticated CCTV RTMP receiver
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=relay-config:/opt/cctv-broadcast/secrets/relay-config.json
+ExecStart=/opt/cctv-broadcast/bin/mediamtx ${CREDENTIALS_DIRECTORY}/relay-config
+CPUQuota=10%
+MemoryMax=128M
+MemorySwapMax=0
+Nice=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -22,7 +22,7 @@ for f in "${FILES[@]}"; do
 done
 if [[ "$MODE" == --check ]]; then exit 0; fi
 if [[ $EUID -ne 0 ]]; then echo "Root required for runtime sync"; exit 1; fi
-for svc in cctv-broadcast-test broadcast-av-test broadcast-audio-test broadcast-audio-lite broadcast-relay-test broadcast-scheduler-test broadcast-web broadcast-audio broadcast-stream broadcast-youtube-test; do
+for svc in cctv-broadcast-test broadcast-av-test broadcast-audio-test broadcast-audio-lite broadcast-relay-test broadcast-scheduler-test broadcast-web broadcast-audio broadcast-stream broadcast-youtube-test broadcast-relay; do
     if systemctl is-active --quiet "$svc"; then echo "Active broadcast service: $svc; abort"; exit 1; fi
 done
 if ss -H -ltn 'sport = :1936' | grep -q .; then echo "Port 1936 active; abort"; exit 1; fi

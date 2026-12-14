@@ -42,3 +42,8 @@
 - Drive authentication, VPS resource load and actual stream remain unverified.
 
 - Add authenticated independent RTMP receiver and local live credential generator; direct CCTV cutover runbook. No actual VPS or camera change from GitHub.
+
+## 2026-12-14 — Video frame watchdog
+- Recover after camera EOF or stale video frame even if audio and FFmpeg process remain alive; retry with capped backoff and manual Stop cancellation.
+- Dashboard exposes local frame flow, retry and sanitized error category, no stream key.
+- Keep CPU/RAM limits; actual live reconnect needs verification.

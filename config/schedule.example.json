@@ -1,0 +1,35 @@
+{
+  "volume": 1,
+  "slots": [
+    {
+      "start": "00:00",
+      "end": "05:00",
+      "category": "murottal"
+    },
+    {
+      "start": "05:00",
+      "end": "06:00",
+      "category": "almatsurat-pagi"
+    },
+    {
+      "start": "06:00",
+      "end": "12:00",
+      "category": "murottal"
+    },
+    {
+      "start": "12:00",
+      "end": "16:00",
+      "category": "ceramah"
+    },
+    {
+      "start": "16:00",
+      "end": "17:00",
+      "category": "almatsurat-sore"
+    },
+    {
+      "start": "17:00",
+      "end": "24:00",
+      "category": "murottal"
+    }
+  ]
+}

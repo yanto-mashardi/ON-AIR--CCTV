@@ -47,3 +47,6 @@ AV: pastikan port 1936 kosong, lalu systemd-run --wait --pipe --collect --unit=b
 Audio Lite: systemd-run --wait --pipe --collect --unit=broadcast-audio-lite --property=DynamicUser=yes --property=RuntimeDirectory=broadcast-audio-lite --property=CPUQuota=20% --property=MemoryMax=192M --property=MemorySwapMax=0 --property=Nice=15 --property=RuntimeMaxSec=75 /bin/bash /opt/cctv-broadcast/scripts/test-audio-lite.sh.
 
 Belum ada service permanen. Setiap perubahan selanjutnya: branch pengembangan, commit, review/test, lalu sinkronisasi versi terpilih ke VPS.
+
+## CI gate
+Sebelum merge, periksa ON-AIR CI pada SHA development/PR yang tepat. Sesudah merge, periksa CI main dan jalankan git pull --ff-only origin main hanya dari checkout main yang bersih. Config contoh tidak menyimpan rahasia. Jadwal opsional via --config, dimuat saat startup. Jangan menyalakan layanan produksi broadcast dari tahap scheduler.

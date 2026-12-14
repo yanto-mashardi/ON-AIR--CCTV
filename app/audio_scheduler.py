@@ -1,134 +1,172 @@
 #!/usr/bin/env python3
-
+"""Bounded PCM scheduler for a paced downstream FFmpeg consumer."""
 import argparse
+import json
+import os
+import select
 import subprocess
 import sys
-from pathlib import Path
+import time
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-parser = argparse.ArgumentParser()
-parser.add_argument(
-    "--audio-dir",
-    default="/opt/cctv-broadcast/audio"
-)
-parser.add_argument("--demo", action="store_true")
-args = parser.parse_args()
-
-BASE = Path(args.audio_dir)
-WIB = ZoneInfo("Asia/Jakarta")
-
 RATE = 44100
-CHUNK = 17640
+CHUNK = 17640  # 100 ms, stereo signed 16-bit PCM
 SILENCE = bytes(CHUNK)
-
-positions = {}
-process = None
-current = None
-counter = 0
+WIB = ZoneInfo("Asia/Jakarta")
+CATEGORIES = ("murottal", "almatsurat-pagi", "ceramah", "almatsurat-sore")
+DEFAULT = {"volume": 1.0, "slots": [
+    {"start": "00:00", "end": "05:00", "category": "murottal"},
+    {"start": "05:00", "end": "06:00", "category": "almatsurat-pagi"},
+    {"start": "06:00", "end": "12:00", "category": "murottal"},
+    {"start": "12:00", "end": "16:00", "category": "ceramah"},
+    {"start": "16:00", "end": "17:00", "category": "almatsurat-sore"},
+    {"start": "17:00", "end": "24:00", "category": "murottal"},
+]}
 
 def log(message):
     print(message, file=sys.stderr, flush=True)
 
-def category(hour):
-    if 5 <= hour < 6:
-        return "almatsurat-pagi"
-    if 12 <= hour < 16:
-        return "ceramah"
-    if 16 <= hour < 17:
-        return "almatsurat-sore"
-    return "murottal"
+def minute(value):
+    if not isinstance(value, str) or len(value) != 5 or value[2] != ":" or not (value[:2]+value[3:]).isdigit():
+        raise ValueError("Expected HH:MM")
+    h, m = map(int, value.split(":"))
+    if h > 24 or m >= 60 or (h == 24 and m != 0):
+        raise ValueError("Invalid time: " + value)
+    return h * 60 + m
 
-def files(folder):
-    return sorted(
-        p for p in (BASE / folder).glob("*")
-        if p.is_file() and p.suffix.lower() == ".mp3"
-    )
+def validate(config):
+    volume = config["volume"]
+    if type(volume) not in (int, float) or not 0 <= volume <= 1:
+        raise ValueError("volume must be between 0 and 1")
+    slots = []
+    for item in config["slots"]:
+        a, b = minute(item["start"]), minute(item["end"])
+        category = item["category"]
+        if not a < b or category not in CATEGORIES:
+            raise ValueError("Invalid schedule slot")
+        slots.append((a, b, category))
+    slots.sort()
+    cursor = 0
+    for a, b, _ in slots:
+        if a != cursor:
+            raise ValueError("Schedule has gap or overlap")
+        cursor = b
+    if cursor != 1440:
+        raise ValueError("Schedule must cover 24 hours")
+    return slots, float(volume)
 
-def stop_audio():
-    global process
+def category_at(slots, minutes):
+    return next(cat for a, b, cat in slots if a <= minutes < b)
 
-    if process is not None:
-        process.stdout.close()
+class Scheduler:
+    def __init__(self, base, volume):
+        self.base = Path(base)
+        self.volume = volume
+        self.positions = {}
+        self.failed = {}
+        self.process = None
+        self.path = None
+        self.had_data = False
 
-        if process.poll() is None:
-            process.terminate()
+    def files(self, folder):
+        now = time.monotonic()
+        return sorted(p for p in (self.base / folder).glob("*")
+                      if p.is_file() and not p.is_symlink()
+                      and p.suffix.lower() == ".mp3"
+                      and self.failed.get(p, 0) <= now)
+
+    def stop(self):
+        proc, self.process = self.process, None
+        if proc is None:
+            return
+        if proc.poll() is None:
+            proc.terminate()
             try:
-                process.wait(timeout=2)
+                proc.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                proc.kill()
+                proc.wait()
+        proc.stdout.close()
 
-        process = None
+    def start(self, category):
+        for folder in dict.fromkeys((category, "murottal")):
+            available = self.files(folder)
+            if available:
+                i = self.positions.get(folder, 0)
+                self.path = available[i % len(available)]
+                self.positions[folder] = i + 1
+                self.had_data = False
+                log("PLAY: " + str(self.path))
+                self.process = subprocess.Popen([
+                    "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-threads", "1", "-i", str(self.path), "-vn",
+                    "-af", f"volume={self.volume}", "-ar", str(RATE),
+                    "-ac", "2", "-f", "s16le", "pipe:1"
+                ], stdout=subprocess.PIPE, bufsize=0)
+                return
 
-def start_audio(folder):
-    global process
-
-    available = files(folder)
-
-    if not available:
-        folder = "murottal"
-        available = files(folder)
-
-    if not available:
-        return
-
-    index = positions.get(folder, 0)
-    selected = available[index % len(available)]
-    positions[folder] = index + 1
-
-    log("PLAY: " + str(selected))
-
-    process = subprocess.Popen([
-        "ffmpeg",
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel", "error",
-        "-threads", "1",
-        "-i", str(selected),
-        "-vn",
-        "-ar", str(RATE),
-        "-ac", "2",
-        "-f", "s16le",
-        "pipe:1"
-    ], stdout=subprocess.PIPE)
-
-try:
-    while True:
-
-        if args.demo:
-            if counter >= 250:
+    def read(self, category):
+        if self.process is None:
+            self.start(category)
+        if self.process is None:
+            return SILENCE
+        data = bytearray()
+        deadline = time.monotonic() + 2
+        failed = False
+        while len(data) < CHUNK:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([self.process.stdout], [], [], remaining)[0]:
+                failed = True
                 break
-            hour = [0, 5, 12, 16, 17][counter // 50]
-        else:
-            hour = datetime.now(WIB).hour
+            part = os.read(self.process.stdout.fileno(), CHUNK - len(data))
+            if not part:
+                try:
+                    code = self.process.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    code = -1
+                failed = code != 0 or not (self.had_data or data)
+                break
+            data.extend(part)
+        self.had_data |= bool(data)
+        if len(data) < CHUNK:
+            if failed:
+                self.failed[self.path] = time.monotonic() + 30
+                log("SKIP: " + str(self.path))
+            self.stop()
+        return bytes(data).ljust(CHUNK, b"\x00")
 
-        selected_category = category(hour)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--audio-dir", default="/opt/cctv-broadcast/audio")
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--demo", action="store_true")
+    args = parser.parse_args()
+    config = json.loads(args.config.read_text()) if args.config else DEFAULT
+    slots, volume = validate(config)
+    player = Scheduler(args.audio_dir, volume)
+    current = None
+    counter = 0
+    try:
+        while not args.demo or counter < 250:
+            if args.demo:
+                minutes = [0, 300, 720, 960, 1020][counter // 50]
+            else:
+                now = datetime.now(WIB)
+                minutes = now.hour * 60 + now.minute
+            cat = category_at(slots, minutes)
+            if cat != current:
+                player.stop()
+                current = cat
+                log("PROGRAM: " + cat)
+            sys.stdout.buffer.write(player.read(cat))
+            sys.stdout.buffer.flush()
+            counter += 1
+    except BrokenPipeError:
+        pass
+    finally:
+        player.stop()
 
-        if selected_category != current:
-            stop_audio()
-            current = selected_category
-            log("PROGRAM: " + current)
-
-        if process is None:
-            start_audio(current)
-
-        data = SILENCE
-
-        if process is not None:
-            data = process.stdout.read(CHUNK)
-
-            if len(data) < CHUNK:
-                data = data.ljust(CHUNK, b"\x00")
-                stop_audio()
-
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
-
-        counter += 1
-
-except BrokenPipeError:
-    pass
-
-finally:
-    stop_audio()
+if __name__ == "__main__":
+    main()

@@ -8,3 +8,5 @@
 - OBS ditunda. Dashboard, pemulihan jaringan, timing 24 jam, autentikasi RTMP, YouTube unlisted, dan pengujian beban riil belum selesai.
 - Jangan membuka port 1936 atau mengalihkan kamera sebelum autentikasi dan pengujian disetujui.
 - Pengujian sementara diberi batas CPU/RAM, tidak menyentuh service BIMA2. Status/PID sama hanya membuktikan tidak ada restart teramati, bukan validasi fungsional menyeluruh.
+
+- Dashboard preview menggunakan HTTPServer Python loopback 8767, token, JSON atomik, StateDirectory terpisah; tidak mengontrol layanan sistem. Lihat DASHBOARD.md.

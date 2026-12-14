@@ -12,3 +12,8 @@
 - Jadwal JSON opsional, validasi coverage WIB, volume, timeout decoder, cooldown file rusak dan fallback.
 - Unit test dan integrasi FFmpeg dengan pemeriksaan frekuensi serta durasi.
 - Tambah GitHub Actions CI tanpa akses VPS dan tanpa deployment otomatis.
+
+## 2026-12-14 — Dashboard preview
+- Catat scheduler VPS lulus dan sinkronisasi commit 7d79977.
+- Tambah dashboard loopback, token, jadwal JSON, upload/delete MP3, kuota dan uji API.
+- Preview memakai StateDirectory tersendiri; tidak mengendalikan siaran atau layanan BIMA2.

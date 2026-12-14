@@ -18,3 +18,7 @@ database/
 backups/
 *.sqlite*
 config/*.local.*
+
+secrets/
+*.part
+schedule.json

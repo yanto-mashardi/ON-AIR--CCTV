@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +18,16 @@ class Broadcast:
         self.player = self.encoder = None
         self.state = "stopped"
         self.mode = "audio-test"
+        self.wanted = False
+        self.retries = 0
+        self.retry_at = 0.0
+        self.last_frame = 0
+        self.last_video = None
+        self.started_at = 0.0
+        self.progress_buf = b""
+        self.error_buf = b""
+        self.reason = ""
+        self.error_hint = ""
 
     def config(self):
         if self.config_path is None:
@@ -34,11 +45,78 @@ class Broadcast:
             raise ValueError("Invalid YouTube destination")
         return cfg
 
-    def status(self):
-        if self.player is not None and (self.player.poll() is not None or
-                                        self.encoder is None or self.encoder.poll() is not None):
-            self.stop()
+    @staticmethod
+    def drain(pipe):
+        if pipe is None:
+            return b""
+        try:
+            return os.read(pipe.fileno(), 65536)
+        except (BlockingIOError, OSError, ValueError):
+            return b""
+
+    def observe(self, now):
+        if self.encoder is None:
+            return
+        self.progress_buf += self.drain(self.encoder.stdout)
+        lines = self.progress_buf.split(b"\n")
+        self.progress_buf = lines.pop()[-4096:]
+        for line in lines:
+            k, _, v = line.partition(b"=")
+            if k == b"frame":
+                try:
+                    frame = int(v)
+                except ValueError:
+                    continue
+                if frame > self.last_frame:
+                    self.last_frame = frame
+                    self.last_video = now
+        # Never store or publish raw stderr: it may contain the YouTube key.
+        self.error_buf += self.drain(self.encoder.stderr)
+        lines = self.error_buf.split(b"\n")
+        self.error_buf = lines.pop()[-4096:]
+        for line in lines:
+            lower = line.lower()
+            if any(x in lower for x in (b"broken pipe", b"connection reset", b"timed out", b"connection refused", b"input/output error", b"end of file")):
+                self.error_hint = "Koneksi input/output terputus atau timeout"
+            elif any(x in lower for x in (b"server error", b"publish", b"authentication", b"403")):
+                self.error_hint = "Server menolak koneksi atau publikasi"
+            elif b"timestamp" in lower or b"non-monoton" in lower:
+                self.error_hint = "Timestamp media bermasalah"
+            elif line.strip():
+                self.error_hint = "FFmpeg melaporkan error (detail sensitif tidak ditampilkan)"
+
+    def failed(self, reason, now):
+        self.reason = reason + (": " + self.error_hint if self.error_hint else "")
+        self.cleanup()
+        if self.wanted and self.mode == "youtube":
+            self.retries += 1
+            self.retry_at = now + min(30, 5 * 2 ** min(self.retries-1, 3))
+            self.state = "reconnecting"
+        else:
+            self.wanted = False
             self.state = "error"
+
+    def tick(self):
+        now = time.monotonic()
+        if self.encoder is not None:
+            self.observe(now)
+            if self.encoder.poll() is not None or self.player is None or self.player.poll() is not None:
+                self.failed("Proses encoder atau scheduler berhenti", now)
+            elif self.mode == "youtube":
+                if self.last_video is None and now-self.started_at > 40:
+                    self.failed("Video tidak mulai dalam 40 detik", now)
+                elif self.last_video is not None and now-self.last_video > 20:
+                    self.failed("Frame video tidak bertambah selama 20 detik", now)
+                elif self.last_video is not None and now-self.started_at > 60:
+                    self.retries = 0
+        if self.wanted and self.state == "reconnecting" and now >= self.retry_at:
+            try:
+                self.launch()
+            except (OSError, ValueError, KeyError, TypeError):
+                self.failed("Gagal memulai ulang encoder", time.monotonic())
+
+    def status(self):
+        self.tick()
         drive={"enabled":bool(self.drive_settings),"message":"Drive belum dikonfigurasi"}
         if self.drive_settings:
             drive["message"]="Tekan Start untuk membaca Drive"
@@ -48,7 +126,11 @@ class Broadcast:
                 except (OSError,ValueError):
                     pass
         return {"state": self.state, "mode": self.mode,
-                "configured": self.config_path is not None,"drive":drive}
+                "configured": self.config_path is not None,"drive":drive,
+                "wanted":self.wanted,"frames":self.last_frame,
+                "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
+                "retries":self.retries,"reason":self.reason,
+                "retry_in":max(0,round(self.retry_at-time.monotonic())) if self.state=="reconnecting" else 0}
 
     @staticmethod
     def terminate(proc):
@@ -69,15 +151,40 @@ class Broadcast:
             pass
         proc.wait()
 
-    def stop(self):
+    def cleanup(self):
         self.terminate(self.encoder)
         self.terminate(self.player)
+        if self.encoder is not None:
+            for pipe in (self.encoder.stdout,self.encoder.stderr):
+                if pipe is not None:
+                    pipe.close()
         self.encoder = self.player = None
+
+    def stop(self):
+        self.wanted = False
+        self.cleanup()
         self.state = "stopped"
+        self.retries = 0
+        self.reason = ""
+        self.last_video = None
+        self.last_frame = 0
 
     def start(self):
-        if self.status()["state"] == "running":
+        if self.wanted:
             return self.status()
+        self.config()  # reject invalid configuration before requesting retries
+        self.retries = 0
+        self.reason = ""
+        self.wanted = True
+        try:
+            self.launch()
+        except (OSError, ValueError, KeyError, TypeError):
+            self.failed("Gagal memulai encoder", time.monotonic())
+            if self.mode != "youtube":
+                raise
+        return self.status()
+
+    def launch(self):
         config = self.config()
         self.mode = "youtube" if config else "audio-test"
         self.library.config()  # fail early on invalid JSON
@@ -89,14 +196,14 @@ class Broadcast:
             self.drive_status.unlink(missing_ok=True)
             command += ["--drive-settings",str(self.drive_settings),"--drive-account",
                         str(self.drive_account),"--drive-status",str(self.drive_status)]
-        encoder = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
+        encoder = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "2", "-progress", "pipe:1"]
         if config:
-            encoder += ["-thread_queue_size", "128", "-i", config["input"]]
+            encoder += ["-rw_timeout", "15000000", "-thread_queue_size", "128", "-i", config["input"]]
         encoder += ["-re", "-thread_queue_size", "128", "-f", "s16le", "-ar", "44100",
                     "-ac", "2", "-i", "pipe:0"]
         if config:
             encoder += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                        "-b:a", "128k", "-f", "flv", "-flvflags", "no_duration_filesize", config["output"]]
+                        "-b:a", "128k", "-shortest", "-rw_timeout", "15000000", "-f", "flv", "-flvflags", "no_duration_filesize", config["output"]]
         else:
             encoder += ["-c:a", "aac", "-b:a", "128k", "-f", "null", "-"]
         try:
@@ -104,15 +211,20 @@ class Broadcast:
                                             stderr=subprocess.DEVNULL, start_new_session=True)
             try:
                 self.encoder = subprocess.Popen(encoder, stdin=self.player.stdout,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                os.set_blocking(self.encoder.stdout.fileno(),False)
+                os.set_blocking(self.encoder.stderr.fileno(),False)
             finally:
                 self.player.stdout.close()
         except (OSError, ValueError):
-            self.stop()
-            self.state = "error"
+            self.cleanup()
             raise
+        self.last_frame = 0
+        self.last_video = None
+        self.started_at = time.monotonic()
+        self.progress_buf = self.error_buf = b""
+        self.error_hint = ""
         self.state = "running"
-        return self.status()
 
     def action(self, action):
         if action == "start":

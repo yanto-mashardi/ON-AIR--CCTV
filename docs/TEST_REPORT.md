@@ -36,3 +36,6 @@ New tests inspect decoded frequencies on both sides of schedule changes, and ver
 
 ## Drive integration stage
 Folder structure created and verified in Drive. Upload duration error observed; exact MP3 not inspected. CI mock cache and existing tests only; real credential setup and YouTube test pending.
+
+## Live disconnect and recovery stage
+Operator logs show multiple publisher unexpected EOFs and reader termination. At snapshot FFmpeg still alive with YouTube TCP established, no local reader socket, RAM headroom and no observed OOM. Add frame watchdog and bounded retry (unit tests with simulated monotonic time, actual preview lifecycle). Actual reconnect on live camera requires VPS verification; camera network root cause unknown.

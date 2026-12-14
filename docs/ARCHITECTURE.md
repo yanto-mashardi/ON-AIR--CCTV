@@ -10,3 +10,5 @@
 - Pengujian sementara diberi batas CPU/RAM, tidak menyentuh service BIMA2. Status/PID sama hanya membuktikan tidak ada restart teramati, bukan validasi fungsional menyeluruh.
 
 - Dashboard preview menggunakan HTTPServer Python loopback 8767, token, JSON atomik, StateDirectory terpisah; tidak mengontrol layanan sistem. Lihat DASHBOARD.md.
+
+- Automatic schedule boundary: finish current MP3, then follow current WIB category; manual Stop/Reset still interrupts. Google Drive cache is a proposed future stage, not connected yet.

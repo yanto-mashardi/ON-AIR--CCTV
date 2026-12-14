@@ -156,11 +156,13 @@ def main():
                 now = datetime.now(WIB)
                 minutes = now.hour * 60 + now.minute
             cat = category_at(slots, minutes)
-            if cat != current:
-                player.stop()
+            # Do not interrupt a healthy decoder at a schedule boundary.
+            # read() drains its PCM until EOF, then clears process. On the next
+            # chunk choose the schedule that is valid now, not a stale queue.
+            if player.process is None and cat != current:
                 current = cat
                 log("PROGRAM: " + cat)
-            sys.stdout.buffer.write(player.read(cat))
+            sys.stdout.buffer.write(player.read(current))
             sys.stdout.buffer.flush()
             counter += 1
     except BrokenPipeError:

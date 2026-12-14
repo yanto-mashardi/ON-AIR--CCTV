@@ -21,3 +21,5 @@ GitHub adalah sumber kode; runtime di /opt/cctv-broadcast. Jangan mengubah BIMA2
 - [Dashboard preview](docs/DASHBOARD.md)
 
 - [Domain Rumahku dan kontrol Start/Stop/Reset](docs/DOMAIN.md)
+
+- [Google Drive audio source proposal](docs/DRIVE_AUDIO.md) (not implemented)

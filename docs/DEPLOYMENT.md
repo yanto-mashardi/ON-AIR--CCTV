@@ -56,3 +56,6 @@ Ikuti [DASHBOARD.md](DASHBOARD.md) setelah CI main sukses dan sinkronisasi runti
 
 ## Rumahku domain
 See [DOMAIN.md](DOMAIN.md). Stop only broadcast-web before synchronizing. Confirm CI main success. Domain and Nginx changes require operator preflight; do not auto-deploy.
+
+## Scheduler transition update
+The demo uses 3-second tones crossing 5-second simulated slots to exercise delayed switching. Run the same bounded scheduler test; output remains 25 seconds. CI adds an 8-second overrun case to verify expired slots are skipped. Existing VPS evidence is for prior commit; repeat after deployment.

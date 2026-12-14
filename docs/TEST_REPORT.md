@@ -21,3 +21,6 @@ CI checks tersedia pada tab Actions; hasil tidak dianggap lulus sebelum run pada
 
 ## Dashboard stage
 API tests ditambahkan, hasil CI harus diverifikasi pada head aktual. Preview VPS belum diuji. Status uninstall Liquidsoap belum dilaporkan.
+
+## Stage Rumahku
+Dashboard preview VPS dilaporkan active: 11.7 MiB RAM, 226 ms CPU saat idle awal, port loopback. Uji browser belum dilaporkan; SSH tunnel dijalankan dari VPS dan konflik port. CI main dashboard sebelumnya 49234960514 sukses. Kontrol dan domain baru perlu CI serta pengujian VPS/HTTPS.

@@ -39,11 +39,13 @@ class ControlTests(unittest.TestCase):
             control.player.poll.return_value=None
             control.last_video=50
             control.started_at=40
-            with patch.object(control,"observe"), patch.object(control,"cleanup",side_effect=lambda: (setattr(control,"encoder",None),setattr(control,"player",None))), patch.object(control,"launch") as launch, patch("broadcast_control.time.monotonic",return_value=71) as clock:
+            with patch.object(control,"observe"), patch.object(control,"cleanup_encoder",side_effect=lambda: setattr(control,"encoder",None)), patch.object(control,"cleanup",side_effect=lambda: (setattr(control,"encoder",None),setattr(control,"player",None))), patch.object(control,"launch") as launch, patch("broadcast_control.time.monotonic",return_value=71) as clock:
                 control.tick()
                 self.assertEqual(control.state,"reconnecting")
                 self.assertIn("Frame video",control.reason)
                 self.assertEqual(control.retry_at,76)
+                self.assertIsNotNone(control.player)
+                self.assertIsNone(control.encoder)
                 clock.return_value=75
                 control.tick()
                 launch.assert_not_called()
@@ -67,6 +69,21 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(control.last_video,10)
                 control.observe(20)
                 self.assertEqual(control.last_video,20)
+
+    def test_transfer_progress_reads_partial_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            control=Broadcast(Library(d),drive_settings=Path(d)/"settings.json")
+            control.wanted=True
+            control.player=Mock()
+            cache=Path(d)/"drive-cache"
+            cache.mkdir()
+            part="a"*64+".part"
+            (cache/part).write_bytes(b"x"*25)
+            control.drive_status.write_text(json.dumps({"transfer":{"name":"sample.aac","size":100,"part":part}}))
+            progress=control.status()["drive"]["transfer"]
+            self.assertEqual(progress["percent"],25)
+            self.assertEqual(progress["bytes"],25)
+            self.assertNotIn("part",progress)
 
     def test_reject_other_relay_and_destination(self):
         with tempfile.TemporaryDirectory() as d:

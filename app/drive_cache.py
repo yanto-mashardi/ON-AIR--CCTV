@@ -77,6 +77,9 @@ class DriveCache:
         self.active = None
         self.current_name = None
         self.message = "Menunggu Google Drive"
+        self.transfer = None
+        self.last_transfer = None
+        self.scan_retry = {}
         # Only owned cache .part files are cleaned; never touch local library.
         for p in self.directory.glob("*.part"):
             p.unlink(missing_ok=True)
@@ -99,7 +102,10 @@ class DriveCache:
         data={"message":self.message,"track":self.current_name,
               "cached_bytes":sum(p.stat().st_size for p in self.cached_files()),
               "quota":self.quota,
-              "counts":{c:len(self.catalog.get(c,[])) for c in CATS}}
+              "counts":{c:len(self.catalog.get(c,[])) for c in CATS},
+              "catalog":{c:[{"name":r["Name"],"size":r["Size"],"cached":self.path(c,r).is_file()}
+                             for r in rows[:200]] for c,rows in self.catalog.items()},
+              "transfer":self.transfer,"last_transfer":self.last_transfer}
         tmp=self.status_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data))
         os.replace(tmp,self.status_path)
@@ -195,22 +201,36 @@ class DriveCache:
                 self.message="Audio cache siap"
                 return
             self.reserve(row["Size"],path)
+            tmp=path.with_suffix(".part")
+            self.transfer={"name":row["Name"],"category":cat,"size":row["Size"],"part":tmp.name}
             self.message="Mengunduh audio dari Drive"
             self.publish()
-        tmp=path.with_suffix(".part")
         try:
             self.provider.download(cat,row,tmp)
             with self.lock:
                 os.replace(tmp,path)
                 self.message="Audio cache siap"
+                self.last_transfer={"name":row["Name"],"size":row["Size"],"ok":True}
         except (OSError,ValueError,subprocess.SubprocessError):
             with self.lock:
+                self.last_transfer={"name":row["Name"],"size":row["Size"],"ok":False}
                 self.bad_until[path]=time.monotonic()+120
                 if self.positions.get(cat,0)%len(rows)==i:
                     self.positions[cat]=(i+1)%len(rows)
             raise
         finally:
             tmp.unlink(missing_ok=True)
+            with self.lock:
+                self.transfer=None
+
+    def scan(self,cat):
+        try:
+            rows=self.provider.list(cat)
+            with self.lock:
+                self.catalog[cat]=rows
+                self.refreshed[cat]=time.monotonic()
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+            self.scan_retry[cat]=time.monotonic()+60
 
     def run(self):
         last_publish=0.0
@@ -229,6 +249,11 @@ class DriveCache:
                     with self.lock:
                         self.retry[cat]=time.monotonic()+30
                         self.message="Drive gagal; coba kembali otomatis"
+            else:
+                scan=next((c for c in CATS if time.monotonic()-self.refreshed.get(c,-10000)>120
+                           and self.scan_retry.get(c,0)<=time.monotonic()),None)
+                if scan:
+                    self.scan(scan)
             if cat or time.monotonic()-last_publish>=2:
                 try:
                     with self.lock:

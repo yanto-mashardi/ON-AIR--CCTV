@@ -1,6 +1,7 @@
 """Own only the child processes created by this dashboard. No systemctl or shell."""
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -28,6 +29,7 @@ class Broadcast:
         self.error_buf = b""
         self.reason = ""
         self.error_hint = ""
+        self.metrics = {}
 
     def config(self):
         if self.config_path is None:
@@ -62,6 +64,10 @@ class Broadcast:
         self.progress_buf = lines.pop()[-4096:]
         for line in lines:
             k, _, v = line.partition(b"=")
+            if k in (b"fps", b"bitrate", b"speed"):
+                value=v.strip().decode("ascii","ignore")
+                if re.fullmatch(r"[0-9.]+(?:kbits/s|x)?|N/A",value):
+                    self.metrics[k.decode()]=value
             if k == b"frame":
                 try:
                     frame = int(v)
@@ -87,7 +93,10 @@ class Broadcast:
 
     def failed(self, reason, now):
         self.reason = reason + (": " + self.error_hint if self.error_hint else "")
-        self.cleanup()
+        if self.wanted and self.mode == "youtube" and self.player is not None and self.player.poll() is None:
+            self.cleanup_encoder()
+        else:
+            self.cleanup()
         if self.wanted and self.mode == "youtube":
             self.retries += 1
             self.retry_at = now + min(30, 5 * 2 ** min(self.retries-1, 3))
@@ -120,14 +129,27 @@ class Broadcast:
         drive={"enabled":bool(self.drive_settings),"message":"Drive belum dikonfigurasi"}
         if self.drive_settings:
             drive["message"]="Tekan Start untuk membaca Drive"
-            if self.state=="running":
+            if self.wanted and self.player is not None:
                 try:
                     drive.update(json.loads(self.drive_status.read_text()))
+                    transfer=drive.get("transfer")
+                    if transfer:
+                        part=transfer.pop("part","")
+                        size=transfer["size"]
+                        done=0
+                        if re.fullmatch(r"[0-9a-f]{64}\.part",part):
+                            try:
+                                done=(self.library.root/"drive-cache"/part).stat().st_size
+                            except OSError:
+                                pass
+                        transfer["bytes"]=min(size,done)
+                        transfer["percent"]=round(100*min(size,done)/size,1) if size else 0
+                        transfer["phase"]="validating" if done>=size else "downloading"
                 except (OSError,ValueError):
                     pass
         return {"state": self.state, "mode": self.mode,
                 "configured": self.config_path is not None,"drive":drive,
-                "wanted":self.wanted,"frames":self.last_frame,
+                "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,
                 "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
                 "retries":self.retries,"reason":self.reason,
                 "retry_in":max(0,round(self.retry_at-time.monotonic())) if self.state=="reconnecting" else 0}
@@ -151,14 +173,20 @@ class Broadcast:
             pass
         proc.wait()
 
-    def cleanup(self):
+    def cleanup_encoder(self):
         self.terminate(self.encoder)
-        self.terminate(self.player)
         if self.encoder is not None:
             for pipe in (self.encoder.stdout,self.encoder.stderr):
                 if pipe is not None:
                     pipe.close()
-        self.encoder = self.player = None
+        self.encoder = None
+
+    def cleanup(self):
+        self.cleanup_encoder()
+        self.terminate(self.player)
+        if self.player is not None and self.player.stdout is not None:
+            self.player.stdout.close()
+        self.player = None
 
     def stop(self):
         self.wanted = False
@@ -193,7 +221,6 @@ class Broadcast:
         if self.library.schedule.exists():
             command += ["--config", str(self.library.schedule)]
         if self.drive_settings:
-            self.drive_status.unlink(missing_ok=True)
             command += ["--drive-settings",str(self.drive_settings),"--drive-account",
                         str(self.drive_account),"--drive-status",str(self.drive_status)]
         encoder = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "2", "-progress", "pipe:1"]
@@ -207,19 +234,22 @@ class Broadcast:
         else:
             encoder += ["-c:a", "aac", "-b:a", "128k", "-f", "null", "-"]
         try:
-            self.player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                            stderr=subprocess.DEVNULL, start_new_session=True)
-            try:
-                self.encoder = subprocess.Popen(encoder, stdin=self.player.stdout,
-                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
-                os.set_blocking(self.encoder.stdout.fileno(),False)
-                os.set_blocking(self.encoder.stderr.fileno(),False)
-            finally:
-                self.player.stdout.close()
+            if self.player is None or self.player.poll() is not None:
+                self.cleanup()
+                self.drive_status.unlink(missing_ok=True)
+                self.player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                                stderr=subprocess.DEVNULL, start_new_session=True)
+            # Retain the PCM pipe across encoder reconnects. When the pipe fills,
+            # the scheduler pauses audio, but its independent Drive worker continues.
+            self.encoder = subprocess.Popen(encoder, stdin=self.player.stdout,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            os.set_blocking(self.encoder.stdout.fileno(),False)
+            os.set_blocking(self.encoder.stderr.fileno(),False)
         except (OSError, ValueError):
-            self.cleanup()
+            self.cleanup_encoder()
             raise
         self.last_frame = 0
+        self.metrics = {}
         self.last_video = None
         self.started_at = time.monotonic()
         self.progress_buf = self.error_buf = b""

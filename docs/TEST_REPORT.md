@@ -39,3 +39,6 @@ Folder structure created and verified in Drive. Upload duration error observed; 
 
 ## Live disconnect and recovery stage
 Operator logs show multiple publisher unexpected EOFs and reader termination. At snapshot FFmpeg still alive with YouTube TCP established, no local reader socket, RAM headroom and no observed OOM. Add frame watchdog and bounded retry (unit tests with simulated monotonic time, actual preview lifecycle). Actual reconnect on live camera requires VPS verification; camera network root cause unknown.
+
+## Audio format support
+Drive folder listing showed AAC files. Add MP3/AAC/M4A listing, cache quota and actual FFmpeg decoding tests with generated audio; user files and VPS authentication still require verification. No user filenames or credentials committed.

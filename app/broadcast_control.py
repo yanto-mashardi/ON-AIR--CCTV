@@ -31,6 +31,10 @@ class Broadcast:
         self.reason = ""
         self.error_hint = ""
         self.metrics = {}
+        self.last_output = None
+        self.output_bytes = 0
+        self.output_time_us = 0
+        self.last_media_time = None
 
     def config(self):
         if self.config_path is None:
@@ -69,6 +73,22 @@ class Broadcast:
                 value=v.strip().decode("ascii","ignore")
                 if re.fullmatch(r"[0-9.]+(?:kbits/s|x)?|N/A",value):
                     self.metrics[k.decode()]=value
+            if k == b"total_size":
+                try:
+                    size = int(v)
+                except ValueError:
+                    continue
+                if size > self.output_bytes:
+                    self.output_bytes = size
+                    self.last_output = now
+            if k == b"out_time_us":
+                try:
+                    media_time = int(v)
+                except ValueError:
+                    continue
+                if media_time > self.output_time_us:
+                    self.output_time_us = media_time
+                    self.last_media_time = now
             if k == b"frame":
                 try:
                     frame = int(v)
@@ -113,11 +133,16 @@ class Broadcast:
             if self.encoder.poll() is not None or self.player is None or self.player.poll() is not None:
                 self.failed("Proses encoder atau scheduler berhenti", now)
             elif self.mode == "youtube":
-                if self.last_video is None and now-self.started_at > 40:
-                    self.failed("Video tidak mulai dalam 40 detik", now)
-                elif self.last_video is not None and now-self.last_video > 20:
-                    self.failed("Frame video tidak bertambah selama 20 detik", now)
-                elif self.last_video is not None and now-self.started_at > 60:
+                # FFmpeg 6.1 suppresses video frame metrics in streamcopy.
+                # Only local output progress is guaranteed; neither signal
+                # confirms remote playback or video presence independently.
+                if (self.last_media_time is None or self.last_output is None) and now-self.started_at > 40:
+                    self.failed("Output belum mulai dalam 40 detik", now)
+                elif self.last_output is not None and now-self.last_output > 20:
+                    self.failed("Byte output tidak bertambah selama 20 detik", now)
+                elif self.last_media_time is not None and now-self.last_media_time > 20:
+                    self.failed("Waktu media tidak bertambah selama 20 detik", now)
+                elif self.last_output is not None and self.last_media_time is not None and now-self.started_at > 60:
                     self.retries = 0
         if self.wanted and self.state == "reconnecting" and now >= self.retry_at:
             try:
@@ -158,7 +183,9 @@ class Broadcast:
         return {"state": self.state, "mode": self.mode,
                 "configured": self.config_path is not None,"drive":drive,
                 "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,"playback":playback,
+                "output_flowing":self.mode=="youtube" and self.state=="running" and self.last_media_time is not None and self.last_output is not None and time.monotonic()-min(self.last_media_time,self.last_output)<10,
                 "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
+                "output_bytes":self.output_bytes,"output_time_us":self.output_time_us,
                 "retries":self.retries,"reason":self.reason,
                 "retry_in":max(0,round(self.retry_at-time.monotonic())) if self.state=="reconnecting" else 0}
 
@@ -204,6 +231,10 @@ class Broadcast:
         self.reason = ""
         self.last_video = None
         self.last_frame = 0
+        self.last_output = None
+        self.output_bytes = 0
+        self.output_time_us = 0
+        self.last_media_time = None
 
     def start(self):
         if self.wanted:
@@ -260,6 +291,10 @@ class Broadcast:
         self.last_frame = 0
         self.metrics = {}
         self.last_video = None
+        self.last_output = None
+        self.output_bytes = 0
+        self.output_time_us = 0
+        self.last_media_time = None
         self.started_at = time.monotonic()
         self.progress_buf = self.error_buf = b""
         self.error_hint = ""

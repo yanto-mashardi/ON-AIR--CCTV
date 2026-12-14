@@ -15,3 +15,8 @@ Read-only background rclone worker; category list refresh at 120 seconds when re
 Separate test event/key (prefer separate channel if existing live active), unlisted/private, auto-start disabled. Never reuse current CCTV key. Use scripts/test-youtube.sh in temporary systemd unit with runtime directory, LoadCredential youtube-test-key, DynamicUser, CPUQuota=25%, MemoryMax=192M, MemorySwapMax=0, RuntimeMaxSec=150. Synthetic H264 360p + AAC tone, 90 seconds; verifies endpoint/preview, not Drive content or real CCTV. Test event must be ended separately. See YOUTUBE_TEST.md.
 
 Operator prefers actual CCTV cutover; synthetic YouTube test is optional and not required. See LIVE_CCTV.md.
+
+## Audio formats
+Drive source accepts MP3, AAC and M4A (case-insensitive); originals stay unchanged. Cache retains source suffix and all three count against 512 MiB quota. Validate actual decoded samples instead of requiring duration metadata; tests use real FFmpeg generated files and a mocked remote transfer. Local upload remains MP3-only. The current Drive credentials still need provisioning on VPS; connected ChatGPT Drive access does not authorize rclone on VPS. No actual user file decoding or YouTube listening verified by CI.
+
+App-only update: scripts/sync-runtime.sh --app-only permits independent relay to continue if all non-app runtime files match checkout. Stop dashboard first; if mismatch abort, review and use full sync during planned interruption. No production relay changes.

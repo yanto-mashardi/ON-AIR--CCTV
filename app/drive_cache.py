@@ -13,6 +13,11 @@ CATS = ("murottal", "almatsurat-pagi", "ceramah", "almatsurat-sore")
 MIB = 1024**2
 MAX_FILE = 128*MIB
 QUOTA = 512*MIB
+AUDIO_SUFFIXES = frozenset(('.mp3', '.aac', '.m4a'))
+
+def audio_suffix(name):
+    suffix = Path(name).suffix.lower()
+    return suffix if suffix in AUDIO_SUFFIXES else None
 
 class Rclone:
     def __init__(self, settings, account):
@@ -34,7 +39,7 @@ class Rclone:
             names[name] = names.get(name, 0)+1
         return sorted([r for r in rows if names.get(r.get("Name")) == 1
                        and isinstance(r.get("Size"), int) and 0 < r["Size"] <= MAX_FILE
-                       and r.get("Name","").lower().endswith(".mp3")
+                       and audio_suffix(r.get("Name","")) is not None
                        and "/" not in r["Name"] and "\\" not in r["Name"]
                        and "\x00" not in r["Name"] and not r.get("IsDir")],
                       key=lambda r: (r["Name"].casefold(),r["Name"]))
@@ -47,9 +52,11 @@ class Rclone:
         if target.stat().st_size != row["Size"]:
             raise ValueError("Remote size changed")
         # Decode a short sample; do not reject audio solely for missing duration metadata.
-        subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(target),
-                        "-map","0:a:0","-t","0.5","-f","null","-"],
-                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20,check=True)
+        decoded = subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(target),
+                        "-map","0:a:0","-t","0.5","-ar","44100","-ac","2","-f","s16le","pipe:1"],
+                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=20,check=True)
+        if not decoded.stdout:
+            raise ValueError("No decoded audio samples")
 
 class DriveCache:
     def __init__(self, provider, directory, status_path, quota=QUOTA):
@@ -79,11 +86,18 @@ class DriveCache:
     def path(self, cat, row):
         key=json.dumps([cat,row.get("ID"),row["Name"],row["Size"],row.get("ModTime")],
                        ensure_ascii=False)
-        return self.directory/(hashlib.sha256(key.encode()).hexdigest()+".mp3")
+        suffix = audio_suffix(row["Name"])
+        if not suffix:
+            raise ValueError("Unsupported audio extension")
+        return self.directory/(hashlib.sha256(key.encode()).hexdigest()+suffix)
+
+    def cached_files(self):
+        return [p for p in self.directory.iterdir() if p.is_file() and not p.is_symlink()
+                and audio_suffix(p.name)]
 
     def publish(self):
         data={"message":self.message,"track":self.current_name,
-              "cached_bytes":sum(p.stat().st_size for p in self.directory.glob("*.mp3")),
+              "cached_bytes":sum(p.stat().st_size for p in self.cached_files()),
               "quota":self.quota,
               "counts":{c:len(self.catalog.get(c,[])) for c in CATS}}
         tmp=self.status_path.with_suffix(".tmp")
@@ -142,7 +156,7 @@ class DriveCache:
     def reserve(self, size, protect):
         if size>self.quota:
             raise ValueError("File exceeds cache")
-        files=sorted(self.directory.glob("*.mp3"),key=lambda p:p.stat().st_mtime)
+        files=sorted(self.cached_files(),key=lambda p:p.stat().st_mtime)
         used=sum(p.stat().st_size for p in files)
         for p in files:
             if used+size<=self.quota and shutil.disk_usage(self.directory).free>=size+1024**3:

@@ -47,3 +47,7 @@
 - Recover after camera EOF or stale video frame even if audio and FFmpeg process remain alive; retry with capped backoff and manual Stop cancellation.
 - Dashboard exposes local frame flow, retry and sanitized error category, no stream key.
 - Keep CPU/RAM limits; actual live reconnect needs verification.
+
+## 2026-12-14 — Drive AAC/M4A support
+- Accept MP3, AAC, M4A with source extension preserved, all counted against cache quota; require nonempty decoded sample.
+- Test remote listing, transfer and real decoding for each format; original Drive files unchanged.

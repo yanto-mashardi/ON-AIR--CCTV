@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; media-src blob:; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -157,10 +157,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authenticated():
             return self.send(401, {"error": "Token tidak valid"})
         try:
+            if method == "GET" and url.path == "/api/source-preview":
+                source = parse_qs(url.query)["source"][0]
+                try:
+                    return self.send(200, self.server.broadcast.preview(source), "image/jpeg")
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    return self.send(409, {"error": "Preview tidak tersedia; periksa publisher dan coba lagi."})
             if method == "GET" and url.path == "/api/broadcast":
                 return self.send(200, self.server.broadcast.status())
             if method == "POST" and url.path == "/api/broadcast":
                 body = json.loads(self.rfile.read(self.length(1024)))
+                if body["action"] == "select":
+                    if self.server.broadcast.wanted:
+                        return self.send(409, {"error":"Stop output YouTube sebelum mengganti sumber."})
+                    return self.send(200, self.server.broadcast.select(body["source"], body["audio_mode"]))
                 return self.send(200, self.server.broadcast.action(body["action"]))
             if method == "GET" and url.path == "/api/state":
                 return self.send(200, {"schedule": lib.config(), "audio": lib.listing(), "mode": "preview", "quota": QUOTA, "broadcast": self.server.broadcast.status()})

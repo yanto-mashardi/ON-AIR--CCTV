@@ -25,3 +25,13 @@ GitHub adalah sumber kode; runtime di /opt/cctv-broadcast. Jangan mengubah BIMA2
 - [Google Drive audio source](docs/DRIVE_AUDIO.md)
 
 - [Direct CCTV live cutover](docs/LIVE_CCTV.md)
+
+## Multi-source input (development)
+
+Independent relay only: CCTV keeps `broadcast-test`; mobile publishers use `live/mobile-01`, `live/mobile-02`, OBS `live/obs-01`. Each gets its own restricted credentials. Stop output YouTube via the dashboard before changing source/audio; the publisher itself remains connected. Choose scheduled audio (existing scheduler and Drive) or source audio (requires an audio track, transcoded to AAC). Preview is a single JPEG on request; relay status checks a loopback-only MediaMTX API. Unknown status means the API could not be read, not proof of offline.
+
+### VPS migration (maintenance window, only after approval and CI)
+1. Stop YouTube output in dashboard. Confirm port 9998 is free: `ss -ltnp | grep ':9998 '`. Verify the deployed MediaMTX supports v3 paths list and apiAddress. Do not change BIMA2 or the existing CCTV credentials.
+2. From approved checkout run `sudo python3 scripts/enable-multisource.py` (dry run), then `sudo python3 scripts/enable-multisource.py --apply` (private backup path printed). Review privately. Restart only `broadcast-relay`: brief source interruption expected. Check service status and logs; restore backup and restart relay if validation fails.
+3. Deploy approved runtime using the existing sync-runtime procedure and restart only broadcast-web. No other service. Verify dashboard input readiness; credentials can be read privately via `sudo python3 scripts/enable-multisource.py --show-credentials`. Do not share credentials. Mobile server is `rtmp://VPS-IP:1936`; path and credentials entered separately. The RTMP connection is unencrypted; use an appropriately secured network.
+4. Start Mobile with HP 1/2 path while CCTV continues its own path. In dashboard verify ready, preview, select source, select source audio or scheduler, apply, then Start output. Confirm actual reception in YouTube Studio before going public.

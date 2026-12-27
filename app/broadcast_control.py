@@ -6,8 +6,20 @@ import signal
 import subprocess
 import sys
 import time
+import tempfile
+from urllib.request import urlopen
 from pathlib import Path
 from urllib.parse import urlsplit
+
+SOURCE_PATHS = {"cctv": "broadcast-test", "mobile-01": "live/mobile-01",
+                "mobile-02": "live/mobile-02", "obs-01": "live/obs-01"}
+SOURCE_LABELS = {"cctv": "CCTV", "mobile-01": "HP 1", "mobile-02": "HP 2", "obs-01": "OBS"}
+AUDIO_MODES = ("scheduler", "source")
+
+def source_url(source):
+    if source not in SOURCE_PATHS:
+        raise ValueError("Invalid source")
+    return "rtmp://127.0.0.1:1936/" + SOURCE_PATHS[source]
 
 class Broadcast:
     def __init__(self, library, config_path=None, drive_settings=None, drive_account=None):
@@ -35,6 +47,67 @@ class Broadcast:
         self.output_bytes = 0
         self.output_time_us = 0
         self.last_media_time = None
+        self.selection_path = library.root/"source-settings.json"
+        self.source, self.audio_mode = "cctv", "scheduler"
+        self.last_source_check = -100.0
+        self.source_cache = {}
+        try:
+            saved = json.loads(self.selection_path.read_text())
+            if saved["source"] in SOURCE_PATHS and saved["audio_mode"] in AUDIO_MODES:
+                self.source, self.audio_mode = saved["source"], saved["audio_mode"]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+
+    def select(self, source, audio_mode):
+        if self.wanted:
+            raise ValueError("Stop output before selecting source")
+        if source not in SOURCE_PATHS or audio_mode not in AUDIO_MODES:
+            raise ValueError("Invalid source or audio mode")
+        if audio_mode == "source" and not self.config_path:
+            raise ValueError("YouTube configuration required")
+        with tempfile.NamedTemporaryFile(mode="w", dir=self.library.root, delete=False) as f:
+            temp = Path(f.name)
+            try:
+                json.dump({"source": source, "audio_mode": audio_mode}, f)
+                f.flush()
+                os.fsync(f.fileno())
+                os.replace(temp, self.selection_path)
+            finally:
+                temp.unlink(missing_ok=True)
+        self.source, self.audio_mode = source, audio_mode
+        return self.status()
+
+    def sources(self):
+        now = time.monotonic()
+        if now - self.last_source_check >= 3:
+            self.last_source_check = now
+            # API only on loopback; absent API means unknown, never offline.
+            try:
+                with urlopen("http://127.0.0.1:9998/v3/paths/list?itemsPerPage=100", timeout=0.6) as response:
+                    data = json.loads(response.read(262144))
+                items = {x["name"]: x for x in data["items"]}
+                self.source_cache = {}
+                for source, path in SOURCE_PATHS.items():
+                    x = items.get(path, {})
+                    self.source_cache[source] = {
+                        "status": "ready" if x.get("ready") else "offline",
+                        "tracks": [str(t)[:40] for t in x.get("tracks", [])][:8],
+                        "bytes_received": max(0, int(x.get("bytesReceived", 0)))}
+            except (OSError, ValueError, KeyError, TypeError):
+                self.source_cache = {}
+        return [{"id": key, "label": SOURCE_LABELS[key], "path": path,
+                 **self.source_cache.get(key, {"status": "unknown", "tracks": [], "bytes_received": 0})}
+                for key, path in SOURCE_PATHS.items()]
+
+    def preview(self, source):
+        # Explicit single frame, never a continuous preview encoder.
+        result = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-rw_timeout", "3000000",
+                                 "-i", source_url(source), "-an", "-frames:v", "1",
+                                 "-vf", "scale=640:-2", "-threads", "1", "-f", "image2pipe",
+                                 "-vcodec", "mjpeg", "pipe:1"], capture_output=True, timeout=6, check=True)
+        if not result.stdout.startswith(b"\xff\xd8") or len(result.stdout) > 1048576:
+            raise ValueError("Preview not available")
+        return result.stdout
 
     def config(self):
         if self.config_path is None:
@@ -50,7 +123,7 @@ class Broadcast:
                 target.port not in (None, 443) or not target.path.startswith("/live2/") or
                 not target.path.removeprefix("/live2/")):
             raise ValueError("Invalid YouTube destination")
-        return cfg
+        return {**cfg, "input": source_url(self.source)}
 
     @staticmethod
     def drain(pipe):
@@ -130,7 +203,7 @@ class Broadcast:
         now = time.monotonic()
         if self.encoder is not None:
             self.observe(now)
-            if self.encoder.poll() is not None or self.player is None or self.player.poll() is not None:
+            if self.encoder.poll() is not None or (self.audio_mode == "scheduler" and (self.player is None or self.player.poll() is not None)):
                 self.failed("Proses encoder atau scheduler berhenti", now)
             elif self.mode == "youtube":
                 # FFmpeg 6.1 suppresses video frame metrics in streamcopy.
@@ -182,6 +255,7 @@ class Broadcast:
                 playback={}
         return {"state": self.state, "mode": self.mode,
                 "configured": self.config_path is not None,"drive":drive,
+                "source":self.source,"audio_mode":self.audio_mode,"sources":self.sources(),
                 "wanted":self.wanted,"frames":self.last_frame,"metrics":self.metrics,"playback":playback,
                 "output_flowing":self.mode=="youtube" and self.state=="running" and self.last_media_time is not None and self.last_output is not None and time.monotonic()-min(self.last_media_time,self.last_output)<10,
                 "video_flowing":self.mode=="youtube" and self.state=="running" and self.last_video is not None and time.monotonic()-self.last_video<10,
@@ -254,7 +328,9 @@ class Broadcast:
     def launch(self):
         config = self.config()
         self.mode = "youtube" if config else "audio-test"
-        self.library.config()  # fail early on invalid JSON
+        use_scheduler = not config or self.audio_mode == "scheduler"
+        if use_scheduler:
+            self.library.config()  # fail early on invalid JSON
         command = [sys.executable, "-u", str(Path(__file__).parent/"audio_scheduler.py"),
                    "--audio-dir", str(self.library.audio), "--playback-status", str(self.playback_status)]
         if self.library.schedule.exists():
@@ -265,15 +341,16 @@ class Broadcast:
         encoder = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-stats_period", "2", "-progress", "pipe:1"]
         if config:
             encoder += ["-rw_timeout", "15000000", "-thread_queue_size", "128", "-i", config["input"]]
-        encoder += ["-re", "-thread_queue_size", "128", "-f", "s16le", "-ar", "44100",
-                    "-ac", "2", "-i", "pipe:0"]
+        if use_scheduler:
+            encoder += ["-re", "-thread_queue_size", "128", "-f", "s16le", "-ar", "44100",
+                        "-ac", "2", "-i", "pipe:0"]
         if config:
-            encoder += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+            encoder += ["-map", "0:v:0", "-map", "1:a:0" if use_scheduler else "0:a:0", "-c:v", "copy", "-c:a", "aac",
                         "-b:a", "128k", "-shortest", "-rw_timeout", "15000000", "-f", "flv", "-flvflags", "no_duration_filesize", config["output"]]
         else:
             encoder += ["-c:a", "aac", "-b:a", "128k", "-f", "null", "-"]
         try:
-            if self.player is None or self.player.poll() is not None:
+            if use_scheduler and (self.player is None or self.player.poll() is not None):
                 self.cleanup()
                 self.drive_status.unlink(missing_ok=True)
                 self.playback_status.unlink(missing_ok=True)
@@ -281,7 +358,7 @@ class Broadcast:
                                                 stderr=subprocess.DEVNULL, start_new_session=True)
             # Retain the PCM pipe across encoder reconnects. When the pipe fills,
             # the scheduler pauses audio, but its independent Drive worker continues.
-            self.encoder = subprocess.Popen(encoder, stdin=self.player.stdout,
+            self.encoder = subprocess.Popen(encoder, stdin=self.player.stdout if use_scheduler else subprocess.DEVNULL,
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
             os.set_blocking(self.encoder.stdout.fileno(),False)
             os.set_blocking(self.encoder.stderr.fileno(),False)

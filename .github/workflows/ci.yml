@@ -1,7 +1,7 @@
 name: ON-AIR CI
 on:
   push:
-    branches: [development, main]
+    branches: [development, main, development-multisource-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:

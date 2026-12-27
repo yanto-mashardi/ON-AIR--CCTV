@@ -69,3 +69,17 @@ class MultisourceTests(unittest.TestCase):
                 with patch.object(c,"observe"):
                     c.tick()
                     self.assertEqual(c.state,"running")
+
+    def test_start_persists_selection_and_prevents_live_switch(self):
+        with tempfile.TemporaryDirectory() as d:
+            config=Path(d)/"stream.json"
+            config.write_text(json.dumps({"input":source_url("cctv"),"output":"rtmps://a.rtmps.youtube.com/live2/example"}))
+            c=Broadcast(Library(d),config)
+            with patch.object(c,"sources",return_value=[]), patch.object(c,"launch") as launch:
+                c.start("mobile-01","source")
+                launch.assert_called_once()
+                self.assertTrue(c.wanted)
+                self.assertEqual(c.config()["input"],source_url("mobile-01"))
+                self.assertEqual(Broadcast(Library(d),config).audio_mode,"source")
+                with self.assertRaises(ValueError): c.start("cctv","scheduler")
+                self.assertEqual(c.source,"mobile-01")

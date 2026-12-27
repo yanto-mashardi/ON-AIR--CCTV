@@ -171,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.broadcast.wanted:
                         return self.send(409, {"error":"Stop output YouTube sebelum mengganti sumber."})
                     return self.send(200, self.server.broadcast.select(body["source"], body["audio_mode"]))
+                if body["action"] == "start" and ("source" in body or "audio_mode" in body):
+                    return self.send(200, self.server.broadcast.start(body.get("source"), body.get("audio_mode")))
                 return self.send(200, self.server.broadcast.action(body["action"]))
             if method == "GET" and url.path == "/api/state":
                 return self.send(200, {"schedule": lib.config(), "audio": lib.listing(), "mode": "preview", "quota": QUOTA, "broadcast": self.server.broadcast.status()})

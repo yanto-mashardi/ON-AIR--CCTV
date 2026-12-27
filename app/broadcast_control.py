@@ -310,7 +310,14 @@ class Broadcast:
         self.output_time_us = 0
         self.last_media_time = None
 
-    def start(self):
+    def start(self, source=None, audio_mode=None):
+        if source is not None or audio_mode is not None:
+            if source is None or audio_mode is None:
+                raise ValueError("Source and audio mode must be supplied together")
+            if self.wanted:
+                raise ValueError("Stop output before selecting source")
+            if (source, audio_mode) != (self.source, self.audio_mode):
+                self.select(source, audio_mode)
         if self.wanted:
             return self.status()
         self.config()  # reject invalid configuration before requesting retries
